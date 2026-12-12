@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1512">
+<title>AR Bilardo</title>
+<meta name="claude:search" content="AR Bilardo, telefonla oynanan artırılmış gerçeklik bilardo oyunu. Sanal 7 ft bilardo masası gerçek zemine ya da sehpaya yerleşir; telefon istaka olur: topun arkasına geçip ekrana basılı tutar, telefonu topa doğru itersin. Gerçek fizikle top çarpışmaları, bant sekmesi, ceplere düşme, üstten ve alttan falso. İki kişilik 8 top kuralları ve tek kişilik pratik modu var; AR olmayan cihazlarda ekranda dokunarak oynanır.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#f3efe4;--dim:rgba(243,239,228,.76);--acc:#ffcf33;--glass:rgba(8,16,13,.78);--card:#10231d;--p1:#8fd3ff;--p2:#ffb38f}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overscroll-behavior:none}
+body{background:radial-gradient(110% 80% at 50% 35%,#1f3a30 0%,#0b1512 55%,#050907 100%);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+body.ar{background:transparent}
+h1,h2,.big{font-family:"Russo One",Inter,sans-serif;font-weight:400;line-height:1.05;margin:0}
+button{font:600 15px/1.1 Inter,system-ui,sans-serif;color:inherit;border:0;border-radius:12px;min-height:44px;padding:0 16px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#stage{position:fixed;inset:0}
+#stage canvas{display:block;width:100%;height:100%}
+#ui{position:fixed;inset:0;touch-action:none}
+#touch{position:absolute;inset:0}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="ui">
+<div id="touch"></div>
+
+<style>
+.hud{position:absolute;left:0;right:0;top:0;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 12px) 0 calc(env(safe-area-inset-left) + 12px);pointer-events:none}
+.hud button,.hud .grp{pointer-events:auto}
+.hud button{background:var(--glass);min-width:44px;padding:0 12px}
+.grp{display:flex;gap:8px;flex-wrap:wrap}
+.players{display:flex;gap:6px;background:var(--glass);border-radius:14px;padding:5px;pointer-events:none}
+.pl{display:flex;align-items:center;gap:7px;padding:4px 10px;border-radius:10px;font-weight:800;font-size:13px;opacity:.55;transition:opacity .2s,background .2s}
+.pl.on{opacity:1;background:rgba(255,255,255,.1)}
+.pl .dots{display:flex;gap:2px}
+.pl .dots i{width:9px;height:9px;border-radius:50%;display:block}
+.pl:first-child{color:var(--p1)}.pl:last-child{color:var(--p2)}
+.msg{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 12px);transform:translateX(-50%);background:var(--glass);padding:8px 16px;border-radius:12px;font-size:15px;max-width:min(86vw,620px);text-align:center;pointer-events:none;transition:opacity .25s}
+.msg:empty{opacity:0}
+[hidden]{display:none!important}
+</style>
+<header class="hud">
+  <div class="grp">
+    <button id="btnMenu" aria-label="Menü"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 5h12M3 9h12M3 13h12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+    <button id="btnPlace" hidden>Yeniden yerleştir</button>
+    <button id="btnRotL" aria-label="Masayı sola döndür" hidden>⟲</button>
+    <button id="btnRotR" aria-label="Masayı sağa döndür" hidden>⟳</button>
+  </div>
+  <div class="players" id="players">
+    <div class="pl on" id="pl0"><span id="pn0">Oyuncu 1</span><span class="dots" id="pd0"></span></div>
+    <div class="pl" id="pl1"><span id="pn1">Oyuncu 2</span><span class="dots" id="pd1"></span></div>
+  </div>
+  <div class="grp"><button id="btnGuide" aria-pressed="true">Çizgi</button></div>
+</header>
+
+<style>
+.spin{position:absolute;left:calc(env(safe-area-inset-left) + 14px);bottom:calc(env(safe-area-inset-bottom) + 14px);width:84px;height:84px;border-radius:50%;background:radial-gradient(circle at 38% 34%,#fff,#d9d6cc 70%,#a9a69c);box-shadow:0 6px 20px rgba(0,0,0,.45);touch-action:none}
+.spin i{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#d62828;border:2px solid #fff;left:50%;top:50%}
+.spin span{position:absolute;left:0;right:0;bottom:-22px;text-align:center;font-size:12px;color:var(--dim);text-shadow:0 1px 3px #000}
+.power{position:absolute;right:calc(env(safe-area-inset-right) + 14px);top:50%;transform:translateY(-50%);width:62px;height:min(62vh,340px);border-radius:31px;background:var(--glass);touch-action:none;display:flex;flex-direction:column;align-items:center;padding:10px 0}
+.power .bar{flex:1;width:14px;border-radius:7px;background:rgba(255,255,255,.15);position:relative;overflow:hidden}
+.power .fill{position:absolute;left:0;right:0;top:0;height:0;background:linear-gradient(#ffcf33,#ff6a3d);border-radius:7px}
+.power span{font-size:11px;color:var(--dim);margin-top:6px;text-align:center;line-height:1.2}
+.okbtn{position:absolute;right:calc(env(safe-area-inset-right) + 14px);bottom:calc(env(safe-area-inset-bottom) + 14px);background:var(--acc);color:#1c1400;font-weight:800;min-height:52px;padding:0 22px}
+.ring{position:absolute;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;border:3px solid rgba(255,207,51,.9);pointer-events:none;display:none}
+</style>
+<div class="spin" id="spin" aria-label="Falso: beyaz topta vuracağın noktayı seç"><i id="spinDot"></i><span>Falso</span></div>
+<div class="power" id="power" aria-label="Güç: aşağı çek ve bırak"><div class="bar"><div class="fill" id="powFill"></div></div><span>Çek<br>bırak</span></div>
+<button class="okbtn" id="btnOK" hidden>Buraya koy</button>
+<div class="ring" id="ring"></div>
+<div class="msg" id="msg"></div>
+
+<style>
+.toast{position:absolute;inset:0;display:grid;place-items:center;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+.big{font-size:clamp(34px,7vw,80px);color:var(--acc);text-shadow:0 5px 0 #6b4a00,0 12px 40px rgba(0,0,0,.6);text-align:center;padding:0 20px}
+.ov{position:absolute;inset:0;display:none;place-items:center;background:rgba(4,9,7,.78);padding:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 14px) calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 14px);overflow:auto}
+body.ar .ov{background:rgba(4,9,7,.6)}
+.ov.on{display:grid}
+.card{width:min(100%,860px);background:var(--card);border:1px solid rgba(255,255,255,.1);border-radius:20px;padding:16px 20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:14px 26px;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.card h1{font-size:clamp(28px,5vw,42px);color:var(--acc)}
+.card h2{font-size:26px}
+.card p{margin:8px 0 0;color:var(--dim)}
+.col{display:flex;flex-direction:column;gap:9px;justify-content:center}
+.lbl{font-size:13px;color:var(--dim)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;background:rgba(0,0,0,.28);padding:4px;border-radius:14px}
+.seg button{background:transparent;min-height:40px;padding:0 6px;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--ink);color:#10231d}
+.pri{background:var(--acc);color:#1c1400;font-weight:800;min-height:52px;font-size:18px}
+.pri:disabled{opacity:.45;cursor:default}
+.sec{background:rgba(255,255,255,.1)}
+.note{font-size:13px;color:var(--dim);background:rgba(0,0,0,.25);border-radius:10px;padding:8px 10px;margin:0}
+.note.warn{color:#ffd9a8}
+.steps{margin:8px 0 0;padding-left:20px;color:var(--dim);font-size:14px;line-height:1.4}
+.steps li{margin:3px 0}
+.steps b{color:var(--ink)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+.row input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
+</style>
+<div class="toast"><div class="big" id="toastT"></div></div>
+<section class="ov on" id="ovStart" aria-label="Başlangıç">
+  <div class="card">
+    <div>
+      <h1>AR Bilardo</h1>
+      <ol class="steps">
+        <li><b>Masayı koy:</b> telefonu yere ya da sehpaya doğrult, sarı halka çıkınca dokun.</li>
+        <li><b>Nişan al:</b> beyaz topun arkasına geç, telefonu topa doğru tut.</li>
+        <li><b>Vur:</b> ekrana basılı tut, telefonu topa doğru it. Ne kadar hızlı itersen o kadar sert.</li>
+      </ol>
+      <p class="lbl" style="margin-top:10px">Sol alttaki küçük toptan falso seçebilirsin: üst = takip, alt = geri.</p>
+    </div>
+    <div class="col">
+      <span class="lbl">Oyun</span>
+      <div class="seg" data-seg="mode"><button data-v="8ball">2 kişi · 8 top</button><button data-v="free">Tek kişi pratik</button></div>
+      <span class="lbl">Masa boyu (AR)</span>
+      <div class="seg" data-seg="size"><button data-v="1">Gerçek (yere)</button><button data-v="0.4">Sehpa</button><button data-v="0.22">Mini</button></div>
+      <button class="pri" id="btnAR" disabled>AR'da oyna</button>
+      <button class="sec" id="btnScreen" disabled>Yükleniyor…</button>
+      <p class="note" id="support">AR desteği kontrol ediliyor…</p>
+    </div>
+  </div>
+</section>
+<section class="ov" id="ovMenu" aria-label="Menü">
+  <div class="card">
+    <div class="col">
+      <h2>Mola</h2>
+      <span class="lbl">AR'da vuruş</span>
+      <div class="seg" data-seg="arShot"><button data-v="push">Telefonu it</button><button data-v="bar">Güç çubuğu</button></div>
+      <label class="row"><span>Nişan çizgisi</span><input type="checkbox" id="guide"></label>
+      <label class="row"><span>Ses</span><input type="checkbox" id="sound"></label>
+    </div>
+    <div class="col">
+      <button class="pri" id="btnResume">Devam et</button>
+      <button class="sec" id="btnNew">Yeni oyun</button>
+      <button class="sec" id="btnHome">Ana menü</button>
+    </div>
+  </div>
+</section>
+<section class="ov" id="ovOver" aria-label="Oyun sonu">
+  <div class="card">
+    <div><h1 id="overH">Kazandın</h1><p id="overP"></p></div>
+    <div class="col"><button class="pri" id="btnAgain">Tekrar oyna</button><button class="sec" id="btnHome2">Ana menü</button></div>
+  </div>
+</section>
+</div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.185.1/examples/jsm/"}}</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import RAPIER from 'https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs';
+// ===== Bilardo fiziği (Rapier 3D). Ölçüler metre, 7 ft masa. x: masa boyu, z: en, y: yukarı. =====
+const PT = {
+  HL: .99, HW: .495,              // oyun alanı 1.98 x 0.99 m (bant burnundan bant burnuna)
+  R: .028575, M: .17,             // top 57.15 mm, 170 g
+  CUSH_H: .04, CUSH_D: .05,       // bant yüksekliği ve derinliği
+  CORNER_GAP: .076,               // köşe cebi: bant ucu köşeden bu kadar geride
+  SIDE_HALF: .06,                // orta cep ağzının yarısı
+  ROLL_DEC: .14,                  // çuha yuvarlanma direnci (m/s²)
+  MAX_V: 7.5
+};
+const { HL, HW, R, CUSH_H, CUSH_D, CORNER_GAP, SIDE_HALF } = PT;
+// ceplar: ağız çizgisi (iki bant ucunu birleştiren çizgi). Topun merkezi çizgiyi geçince top cebe düşer.
+//   nx,nz: cebe doğru birim normal, c: çizginin konumu (n·p = c), tx,tz: çizgi boyunca, half: ağzın yarısı
+const POCKETS = [];
+for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+  const nx = sx * Math.SQRT1_2, nz = sz * Math.SQRT1_2;
+  POCKETS.push({ x: sx * HL, z: sz * HW, nx, nz, c: (HL + HW - CORNER_GAP) * Math.SQRT1_2, tx: -nz, tz: nx, half: CORNER_GAP * Math.SQRT1_2, depth: .5 * R });
+}
+for (const sz of [-1, 1]) POCKETS.push({ x: 0, z: sz * HW, nx: 0, nz: sz, c: HW, tx: 1, tz: 0, half: SIDE_HALF, depth: -.1 * R });
+
+const JAW = { c: .55, s: .25 };
+// bant dörtgenleri (üstten bakış, [x,z]); fizik ve görüntü aynı şekli kullanır
+function cushionQuads() {
+  const D = CUSH_D, cj = JAW.c, sj = JAW.s, q = [];
+  for (const sz of [-1, 1]) for (const sx of [-1, 1]) {
+    const xa = sx * (HL - CORNER_GAP), xb = sx * SIDE_HALF, ja = sx * cj * D, jb = -sx * sj * D;
+    q.push([[xa, sz * HW], [xb, sz * HW], [xb + jb, sz * (HW + D)], [xa + ja, sz * (HW + D)]]);
+  }
+  for (const sx of [-1, 1]) {
+    const za = -(HW - CORNER_GAP), zb = HW - CORNER_GAP;
+    q.push([[sx * HL, za], [sx * HL, zb], [sx * (HL + D), zb + cj * D], [sx * (HL + D), za - cj * D]]);
+  }
+  return q;
+}
+const CUSH_E = { e: .45 };
+function createPool(RAPIER) {
+  const Rp = RAPIER;
+  const world = new Rp.World({ x: 0, y: -9.81, z: 0 });
+  world.timestep = 1 / 480;
+  world.lengthUnit = .1;
+  world.numSolverIterations = 8;
+  world.integrationParameters.contact_natural_frequency = 200;
+  const fixed = world.createRigidBody(Rp.RigidBodyDesc.fixed());
+  const stat = (d, fr, re) => world.createCollider(d.setFriction(fr).setRestitution(re), fixed);
+
+  // yatak (cep bölgelerinin altına da uzanır; top cebe girince yakalanır)
+  stat(Rp.ColliderDesc.cuboid(HL + .15, .05, HW + .15).setTranslation(0, -.05, 0), .4, .4);
+  // bantlar: uçları cebe doğru eğik (çene)
+  const prism = (pts2d) => {   // [x,z] dörtgen, 0..CUSH_H yükseklik
+    const a = []; for (const [x, z] of pts2d) a.push(x, 0, z, x, CUSH_H, z);
+    return Rp.ColliderDesc.convexHull(new Float32Array(a));
+  };
+  for (const q of cushionQuads()) stat(prism(q), .3, CUSH_E.e);
+  // dışarı fırlayan top masadan çıkmasın: görünmez yüksek duvarlar
+  const OUT = .2;
+  for (const s of [-1, 1]) {
+    stat(Rp.ColliderDesc.cuboid(HL + OUT, .3, .01).setTranslation(0, .3, s * (HW + OUT)), .3, .3);
+    stat(Rp.ColliderDesc.cuboid(.01, .3, HW + OUT).setTranslation(s * (HL + OUT), .3, 0), .3, .3);
+  }
+
+  // toplar: 0 beyaz, 1-7 düz, 8 siyah, 9-15 çizgili
+  const balls = [];
+  for (let n = 0; n < 16; n++) {
+    const body = world.createRigidBody(Rp.RigidBodyDesc.dynamic().setTranslation(0, R, 0).setCcdEnabled(true)
+      .setAngularDamping(.06).setCanSleep(false));
+    const col = world.createCollider(Rp.ColliderDesc.ball(R).setMass(PT.M).setFriction(.06).setRestitution(.94), body);
+    balls.push({ n, body, col, on: true, pocket: -1 });
+  }
+  const byCol = new Map(balls.map(b => [b.col.handle, b]));
+  const cueBall = balls[0];
+
+  function setBall(b, x, z, vx = 0, vz = 0) {
+    b.body.setEnabled(true); b.on = true; b.pocket = -1;
+    b.body.setTranslation({ x, y: R, z }, true); b.body.setLinvel({ x: vx, y: 0, z: vz }, true); b.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+  }
+  function remove(b, pocket) { b.on = false; b.pocket = pocket; b.body.setEnabled(false); }
+
+  // 8 top dizilişi: tepe topu ayak noktasında, 8 ortada, arka köşelerde biri düz biri çizgili
+  function rack(rand = Math.random) {
+    const order = [1, 9, 2, 10, 8, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15];
+    const others = [1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15].sort(() => rand() - .5);
+    const slots = [];
+    const g = 2 * R + .0004, row = g * Math.sqrt(3) / 2, x0 = HL / 2;
+    for (let r = 0; r < 5; r++) for (let i = 0; i <= r; i++) slots.push([x0 + r * row, (i - r / 2) * g]);
+    // slot 4: 8 top (3. sıra ortası). Arka köşeler: slot 10 ve 14
+    const pick = { 4: 8 }, solids = others.filter(n => n < 8), stripes = others.filter(n => n > 8);
+    pick[10] = solids.pop(); pick[14] = stripes.pop();
+    const rest = [...solids, ...stripes].sort(() => rand() - .5);
+    for (let i = 0; i < 15; i++) if (pick[i] == null) pick[i] = rest.pop();
+    for (let i = 0; i < 15; i++) setBall(balls[pick[i]], slots[i][0], slots[i][1]);
+    setBall(cueBall, -HL / 2, 0);
+    void order;
+  }
+
+  // istaka vuruşu: yön (birim), hız, falso (a: sağ+/sol-, b: üst+/alt-, -0.5..0.5 top yarıçapı cinsinden)
+  function strike(dx, dz, speed, a = 0, b = 0) {
+    const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+    const v = Math.min(PT.MAX_V, speed);
+    // yukarı x yön = yuvarlanma ekseni; üstten vuruş ileri, alttan vuruş geri döndürür
+    const k = 2.5 * v / R;
+    const ax = -dz, az = dx;   // up × dir = (dz*?..) : up(0,1,0) × (dx,0,dz) = (dz, 0, -dx) → ters işaret aşağıda
+    cueBall.body.setLinvel({ x: dx * v, y: 0, z: dz * v }, true);
+    cueBall.body.setAngvel({ x: -ax * k * b, y: -k * a * .6, z: -az * k * b }, true);
+    shot = { firstHit: null, pocketed: [], cushion: false, t: 0 };
+  }
+  let shot = null;
+
+  function step(dt) {
+    const n = Math.max(1, Math.round(dt / world.timestep)), h = world.timestep;
+    let maxHit = 0;
+    for (let i = 0; i < n; i++) {
+      for (const b of balls) {
+        if (!b.on) continue;
+        const t = b.body.translation(), v = b.body.linvel();
+        if (t.y < R + .002) {   // çuhada yuvarlanma direnci
+          const hs = Math.hypot(v.x, v.z), dec = PT.ROLL_DEC * h;
+          if (hs > 1e-5) { const k = Math.max(0, hs - dec) / hs; b.body.setLinvel({ x: v.x * k, y: v.y, z: v.z * k }, true); }
+          else { const w = b.body.angvel(); if (Math.abs(w.y) > 0) b.body.setAngvel({ x: w.x * .99, y: w.y * .99, z: w.z * .99 }, true); }
+        }
+      }
+      const pv = shot && !shot.firstHit ? cueBall.body.linvel() : null;
+      world.step();
+      if (shot) {
+        shot.t += h;
+        if (!shot.firstHit && cueBall.on) world.contactPairsWith(cueBall.col, c => {
+          const o = byCol.get(c.handle);
+          if (o && !shot.firstHit) world.contactPair(cueBall.col, c, m => { if (m.numContacts() > 0) shot.firstHit = o.n; });
+        });
+        if (shot.firstHit != null && !shot.cushion) for (const b of balls) if (b.on) {
+          const t = b.body.translation();
+          if (Math.abs(t.x) > HL - R - .002 || Math.abs(t.z) > HW - R - .002) shot.cushion = true;
+        }
+      }
+      void pv;
+      // cep kontrolü
+      for (const b of balls) {
+        if (!b.on) continue;
+        const t = b.body.translation();
+        for (let p = 0; p < POCKETS.length; p++) {
+          const P = POCKETS[p], d = t.x * P.nx + t.z * P.nz - P.c, lat = (t.x - P.x) * P.tx + (t.z - P.z) * P.tz;
+          if (d > P.depth && Math.abs(lat) < P.half + .01) { remove(b, p); if (shot) shot.pocketed.push(b.n); break; }
+        }
+        if (b.on && (t.y < -.1 || Math.abs(t.x) > HL + .3 || Math.abs(t.z) > HW + .3)) { remove(b, -2); if (shot) shot.pocketed.push(b.n); }
+      }
+    }
+    return maxHit;
+  }
+  function moving() {
+    for (const b of balls) if (b.on) {
+      const v = b.body.linvel(), w = b.body.angvel();
+      if (Math.hypot(v.x, v.y, v.z) > .004 || Math.hypot(w.x, w.z) > .3) return true;
+    }
+    return false;
+  }
+  function stopAll() { for (const b of balls) if (b.on) { b.body.setLinvel({ x: 0, y: 0, z: 0 }, true); b.body.setAngvel({ x: 0, y: 0, z: 0 }, true); } }
+  // beyazı koymak için yer uygun mu (masada, başka topla çakışmıyor)
+  function freeSpot(x, z) {
+    if (Math.abs(x) > HL - R || Math.abs(z) > HW - R) return false;
+    for (const b of balls) if (b.on && b !== cueBall) { const t = b.body.translation(); if (Math.hypot(t.x - x, t.z - z) < 2 * R + .001) return false; }
+    return true;
+  }
+  return { world, balls, cueBall, rack, strike, step, moving, stopAll, setBall, remove, freeSpot, get shot() { return shot; }, endShot() { const s = shot; shot = null; return s; } };
+}
+
+{
+const $ = s => document.querySelector(s);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('arb.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('arb.' + k, JSON.stringify(v)); } catch (e) {} }
+};
+const cfg = { mode: store.get('mode', '8ball'), size: store.get('size', 1), arShot: store.get('arShot', 'push'), guide: store.get('guide', true), sound: store.get('sound', true) };
+const { HL, HW, R, CUSH_H, CUSH_D } = PT;
+const TABLE_H = .76, RAIL_W = .1, RAIL_H = CUSH_H + .008;
+const K_PUSH = 3.2, GAP0 = .05;   // telefon hızı → top hızı; istaka ucunun topa ilk uzaklığı
+
+/* ---------- görüntü ---------- */
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.xr.enabled = true;
+$('#stage').appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), .04).texture;
+scene.environmentIntensity = .55;
+const cam = new THREE.PerspectiveCamera(50, 1, .01, 40);
+const hemi = new THREE.HemisphereLight(0xfff3e0, 0x1c2a22, .7); scene.add(hemi);
+const lamps = [];
+for (const x of [-.55, .55]) {
+  const l = new THREE.SpotLight(0xfff0d8, 9, 3, .9, .6, 1.4); l.position.set(x, TABLE_H + 1.05, 0); l.target.position.set(x, TABLE_H, 0);
+  l.castShadow = true; l.shadow.mapSize.set(1024, 1024); l.shadow.bias = -.0002; l.shadow.normalBias = .01; l.shadow.camera.near = .3; l.shadow.camera.far = 2;
+  scene.add(l, l.target); lamps.push(l);
+}
+function canvasTex(w, h, draw, srgb = true) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+const floorTex = canvasTex(512, 512, (g, w, h) => {
+  for (let i = 0; i < 8; i++) { g.fillStyle = `hsl(26,30%,${20 + (i * 37) % 8}%)`; g.fillRect(0, i * h / 8, w, h / 8); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, i * h / 8, w, 2); }
+});
+floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping; floorTex.repeat.set(5, 5);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.MeshStandardMaterial({ map: floorTex, roughness: .8 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+
+const root = new THREE.Group(); scene.add(root);          // AR'da yerleştirme ve ölçek
+const tbl = new THREE.Group(); root.add(tbl);             // fizik koordinatları (çuha yüzeyi y=0)
+tbl.position.y = TABLE_H;
+const clothTex = canvasTex(512, 256, (g, w, h) => {
+  g.fillStyle = '#16794a'; g.fillRect(0, 0, w, h);
+  const img = g.getImageData(0, 0, w, h), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - .5) * 14; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+  g.putImageData(img, 0, 0);
+});
+const clothMat = new THREE.MeshStandardMaterial({ map: clothTex, roughness: .95 });
+const cushMat = new THREE.MeshStandardMaterial({ color: 0x136b40, roughness: .9 });
+const woodMat = new THREE.MeshStandardMaterial({ color: 0x5a2e12, roughness: .38, metalness: .05 });
+const darkMat = new THREE.MeshStandardMaterial({ color: 0x2a160a, roughness: .55 });
+const blackMat = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1 });
+const pearl = new THREE.MeshStandardMaterial({ color: 0xf2eee2, roughness: .3, metalness: .2 });
+const bed = new THREE.Mesh(new THREE.PlaneGeometry(2 * (HL + CUSH_D), 2 * (HW + CUSH_D)), clothMat);
+bed.rotation.x = -Math.PI / 2; bed.receiveShadow = true; tbl.add(bed);
+// çuha işaretleri: baş çizgisi, ayak noktası
+{
+  const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .35 });
+  const spot = new THREE.Mesh(new THREE.CircleGeometry(.006, 16), m); spot.rotation.x = -Math.PI / 2; spot.position.set(HL / 2, .0004, 0); tbl.add(spot);
+  const spot2 = spot.clone(); spot2.position.x = -HL / 2; tbl.add(spot2);
+  const line = new THREE.Mesh(new THREE.PlaneGeometry(.003, 2 * HW), m); line.rotation.x = -Math.PI / 2; line.position.set(-HL / 2, .0004, 0); tbl.add(line);
+}
+function prismGeo(quad, h) {   // üstten dörtgen, 0..h yükseklik
+  const p = [];
+  const v = quad.map(([x, z]) => [new THREE.Vector3(x, 0, z), new THREE.Vector3(x, h, z)]);
+  const tri = (a, b, c) => p.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+  const [a, b, c, d] = v;
+  tri(a[1], c[1], b[1]); tri(a[1], d[1], c[1]);
+  for (let i = 0; i < 4; i++) { const s = v[i], e = v[(i + 1) % 4]; tri(s[0], e[1], e[0]); tri(s[0], s[1], e[1]); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals();
+  // yön düzeltme: normaller dışa baksın diye iki yüzlü çiz
+  return g;
+}
+for (const q of cushionQuads()) { const m = new THREE.Mesh(prismGeo(q, CUSH_H), cushMat); m.material.side = THREE.DoubleSide; m.castShadow = true; m.receiveShadow = true; tbl.add(m); }
+function box(parent, w, h, d, mat, x, y, z) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m; }
+const OX = HL + CUSH_D, OZ = HW + CUSH_D;
+for (const s of [-1, 1]) {
+  box(tbl, 2 * (OX + RAIL_W), RAIL_H, RAIL_W, woodMat, 0, RAIL_H / 2, s * (OZ + RAIL_W / 2));
+  box(tbl, RAIL_W, RAIL_H, 2 * OZ, woodMat, s * (OX + RAIL_W / 2), RAIL_H / 2, 0);
+}
+box(tbl, 2 * (OX + RAIL_W), .16, 2 * (OZ + RAIL_W), darkMat, 0, -.082, 0);   // gövde
+const legs = new THREE.Group(); tbl.add(legs);
+for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(legs, .11, TABLE_H - .16, .11, darkMat, sx * (OX - .05), -.16 - (TABLE_H - .16) / 2, sz * (OZ - .05));
+// cepler: siyah ağız
+for (const P of POCKETS) {
+  const corner = P.depth > 0, r = corner ? .062 : .056;
+  const cx = corner ? P.x + Math.sign(P.x) * .018 : 0, cz = corner ? P.z + Math.sign(P.z) * .018 : P.z + Math.sign(P.z) * .03;
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, RAIL_H + .004, 28), blackMat); m.position.set(cx, RAIL_H / 2 - .001, cz); tbl.add(m);
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(r, .006, 8, 28), new THREE.MeshStandardMaterial({ color: 0x8a6a2a, metalness: .7, roughness: .3 }));
+  lip.rotation.x = Math.PI / 2; lip.position.set(cx, RAIL_H + .002, cz); tbl.add(lip);
+}
+// bant elmasları
+for (const s of [-1, 1]) {
+  for (let i = 1; i < 8; i++) if (i !== 4) { const d = new THREE.Mesh(new THREE.CylinderGeometry(.006, .006, .002, 12), pearl); d.position.set(-OX + i * 2 * OX / 8, RAIL_H + .001, s * (OZ + RAIL_W / 2)); tbl.add(d); }
+  for (let i = 1; i < 4; i++) { const d = new THREE.Mesh(new THREE.CylinderGeometry(.006, .006, .002, 12), pearl); d.position.set(s * (OX + RAIL_W / 2), RAIL_H + .001, -OZ + i * 2 * OZ / 4); tbl.add(d); }
+}
+
+// toplar
+const BALL_COL = ['#f7f3e8', '#f2b705', '#1f4fd6', '#d62828', '#5b2a86', '#f07a00', '#0f7b3e', '#7a1f1f', '#111111'];
+function ballTex(n) {
+  return canvasTex(512, 256, (g, w, h) => {
+    const col = n === 0 ? BALL_COL[0] : BALL_COL[n > 8 ? n - 8 : n];
+    if (n > 8) { g.fillStyle = '#f7f3e8'; g.fillRect(0, 0, w, h); g.fillStyle = col; g.fillRect(0, h * .27, w, h * .46); }
+    else { g.fillStyle = col; g.fillRect(0, 0, w, h); }
+    if (n === 0) { g.fillStyle = '#d62828'; for (const x of [w * .25, w * .75]) { g.beginPath(); g.arc(x, h / 2, 9, 0, 7); g.fill(); } return; }
+    for (const x of [w * .25, w * .75]) {
+      g.fillStyle = '#f7f3e8'; g.beginPath(); g.ellipse(x, h / 2, 34, 40, 0, 0, 7); g.fill();
+      g.fillStyle = '#111'; g.font = '800 44px Inter, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(n), x, h / 2 + 2);
+    }
+  });
+}
+const ballGeo = new THREE.SphereGeometry(R, 32, 24);
+const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .45, depthWrite: false });
+const shadowGeo = new THREE.CircleGeometry(R * 1.05, 24).rotateX(-Math.PI / 2);
+const ballMeshes = [], ballShadows = [];
+for (let n = 0; n < 16; n++) {
+  const m = new THREE.Mesh(ballGeo, new THREE.MeshPhysicalMaterial({ map: ballTex(n), roughness: .12, clearcoat: 1, clearcoatRoughness: .08 }));
+  m.castShadow = true; tbl.add(m); ballMeshes.push(m);
+  const s = new THREE.Mesh(shadowGeo, shadowMat); s.position.y = .0006; tbl.add(s); ballShadows.push(s);
+}
+// istaka: uç başlangıçta, +z yönünde uzanır
+const cue = new THREE.Group(); tbl.add(cue);
+{
+  const len = 1.45, g = new THREE.CylinderGeometry(.0065, .0135, len, 20, 1); g.rotateX(Math.PI / 2); g.translate(0, 0, len / 2);
+  const shaft = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xe8c890, roughness: .35 })); shaft.castShadow = true; cue.add(shaft);
+  const tipG = new THREE.CylinderGeometry(.0065, .0065, .012, 16); tipG.rotateX(Math.PI / 2); tipG.translate(0, 0, .006);
+  cue.add(new THREE.Mesh(tipG, new THREE.MeshStandardMaterial({ color: 0x3a6ea8, roughness: .8 })));
+  const butG = new THREE.CylinderGeometry(.0128, .0145, .55, 20); butG.rotateX(Math.PI / 2); butG.translate(0, 0, len - .275);
+  cue.add(new THREE.Mesh(butG, new THREE.MeshStandardMaterial({ color: 0x241208, roughness: .3, metalness: .1 })));
+}
+// nişan çizgisi
+const guideMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .7, depthWrite: false });
+const guideMat2 = new THREE.MeshBasicMaterial({ color: 0xffcf33, transparent: true, opacity: .85, depthWrite: false });
+const ribbon = mat => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat); m.visible = false; tbl.add(m); return m; };
+const gLine = ribbon(guideMat), gLine2 = ribbon(guideMat), gObj = ribbon(guideMat2);
+const ghost = new THREE.Mesh(new THREE.RingGeometry(R * .9, R, 32).rotateX(-Math.PI / 2), guideMat); ghost.visible = false; tbl.add(ghost);
+function setRibbon(m, x1, z1, x2, z2, w = .004) {
+  const dx = x2 - x1, dz = z2 - z1, l = Math.hypot(dx, dz);
+  if (l < 1e-4) { m.visible = false; return; }
+  m.visible = true; m.position.set((x1 + x2) / 2, .0012, (z1 + z2) / 2); m.scale.set(w, 1, l); m.rotation.y = Math.atan2(dx, dz);
+}
+const reticle = new THREE.Mesh(new THREE.RingGeometry(.09, .12, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffcf33 }));
+reticle.matrixAutoUpdate = false; reticle.visible = false; scene.add(reticle);
+
+/* ---------- ses ---------- */
+let actx = null; const lastS = {};
+function ensureAudio() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (e) {} }
+function snd(kind, v) {
+  if (!actx || !cfg.sound) return; const t = actx.currentTime; if (t - (lastS[kind] || 0) < .03) return; lastS[kind] = t;
+  const vol = clamp(v, .02, 1);
+  if (kind === 'click') {   // top-top: kısa, parlak
+    const o = actx.createOscillator(), g = actx.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(2600, t); o.frequency.exponentialRampToValueAtTime(1500, t + .03);
+    g.gain.setValueAtTime(vol * .5, t); g.gain.exponentialRampToValueAtTime(.001, t + .05); o.connect(g).connect(actx.destination); o.start(t); o.stop(t + .06);
+  } else {
+    const dur = kind === 'drop' ? .25 : kind === 'cue' ? .05 : .09, n = Math.floor(actx.sampleRate * dur), b = actx.createBuffer(1, n, actx.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** (kind === 'drop' ? 1.2 : 3);
+    const s = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain();
+    s.buffer = b; f.type = kind === 'cue' ? 'bandpass' : 'lowpass'; f.frequency.value = kind === 'drop' ? 320 : kind === 'cue' ? 1800 : 600; g.gain.value = vol * (kind === 'drop' ? .9 : .6);
+    s.connect(f).connect(g).connect(actx.destination); s.start();
+  }
+}
+const vib = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
+
+/* ---------- oyun durumu ---------- */
+let P = null;
+const game = { phase: 'menu', cur: 0, players: [{ group: null }, { group: null }], breakShot: true, aim: 0, pitch: .32, spinA: 0, spinB: 0, still: 0, pending: null, overview: 0 };
+let arMode = false, session = null, hitSource = null, placed = false, lastHit = null;
+const phone = new THREE.Vector3(), phoneW = new THREE.Vector3(), phoneFwd = new THREE.Vector3(), phoneHist = [];
+const arm = { on: false, id: null, start: new THREE.Vector3(), fine: 0, x0: 0, gap: GAP0, dir: new THREE.Vector2(1, 0) };
+const dropping = [];
+
+const isSolid = n => n >= 1 && n <= 7, isStripe = n => n >= 9 && n <= 15;
+const groupOf = n => isSolid(n) ? 'solid' : isStripe(n) ? 'stripe' : null;
+function remaining(group) { return P.balls.filter(b => b.on && groupOf(b.n) === group).length; }
+
+function msg(t) { $('#msg').textContent = t || ''; }
+let toastT = 0;
+function toast(t, ms = 1600) { $('#toastT').textContent = t; $('.toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('.toast').classList.remove('on'), ms); }
+function paintPlayers() {
+  const two = cfg.mode === '8ball';
+  $('#players').hidden = !two;
+  for (let i = 0; i < 2; i++) {
+    $('#pl' + i).classList.toggle('on', game.cur === i);
+    const g = game.players[i].group, dots = $('#pd' + i);
+    dots.innerHTML = '';
+    if (!g || !P) continue;
+    for (let n = g === 'solid' ? 1 : 9, k = 0; k < 7; k++, n++) {
+      const b = P.balls[n], i_ = document.createElement('i'), c = BALL_COL[n > 8 ? n - 8 : n];
+      i_.style.background = g === 'solid' ? c : `linear-gradient(#f7f3e8 30%, ${c} 30% 70%, #f7f3e8 70%)`;
+      i_.style.opacity = b.on ? 1 : .2; dots.appendChild(i_);
+    }
+  }
+}
+function ui() {
+  const ph = game.phase, aimBar = ph === 'aim' && (!arMode || cfg.arShot === 'bar');
+  $('#power').hidden = !aimBar;
+  $('#spin').hidden = ph !== 'aim';
+  $('#btnOK').hidden = ph !== 'place';
+  $('#btnPlace').hidden = !arMode || !placed; $('#btnRotL').hidden = $('#btnRotR').hidden = !arMode || !placed;
+  $('#btnGuide').setAttribute('aria-pressed', cfg.guide);
+  paintPlayers();
+  if (ph === 'aim') msg(arMode ? (cfg.arShot === 'push' ? 'Beyazın arkasına geç · ekrana basılı tut · telefonu topa doğru it' : 'Beyazın arkasına geç, nişan al · sağdaki çubuğu aşağı çek ve bırak')
+    : 'Sürükle: nişan al · sağdaki çubuğu aşağı çek ve bırak: vur');
+  else if (ph === 'place') msg(arMode ? 'Beyaz top telefonun baktığı yere gelir · "Buraya koy"a dokun' : 'Beyaz topu parmağınla taşı · "Buraya koy"a dokun');
+  else if (ph === 'roll') msg('');
+}
+function newGame() {
+  P.rack(); game.cur = 0; game.players = [{ group: null }, { group: null }]; game.breakShot = true;
+  game.spinA = game.spinB = 0; paintSpin(); P.endShot();
+  for (const m of ballMeshes) m.visible = true;
+  dropping.length = 0;
+  game.aim = 0; game.phase = 'aim'; ui();
+  if (cfg.mode === '8ball') toast('Oyuncu 1 açıyor');
+}
+function setPhase(p) {
+  if (p === 'place' && (!P.cueBall.on || !P.freeSpot(...cueXZ()))) {   // beyazı baş noktasına ya da yakınına koy
+    for (let i = 0; i < 40; i++) { const x = -HL / 2 + (i % 8) * .06 - .2, z = (Math.floor(i / 8) - 2) * .08; if (P.freeSpot(x, z)) { P.setBall(P.cueBall, x, z); break; } }
+  }
+  game.phase = p; ui();
+}
+
+// vuruş sonrası kurallar (8 top)
+function judge(s) {
+  const pl = game.players[game.cur], other = game.players[1 - game.cur];
+  const scratch = s.pocketed.includes(0), eight = s.pocketed.includes(8), objs = s.pocketed.filter(n => n !== 0 && n !== 8);
+  if (cfg.mode === 'free') {
+    if (scratch) { toast('Beyaz cebe düştü'); return setPhase('place'); }
+    if (P.balls.filter(b => b.on && b.n).length === 0) { toast('Masa temizlendi!'); setTimeout(newGame, 1200); return; }
+    return setPhase('aim');
+  }
+  const myGroupBefore = pl.group, cleared = pl.group && remaining(pl.group) === 0 && !objs.some(n => groupOf(n) === pl.group);
+  let foul = scratch || s.firstHit == null;
+  if (!foul && pl.group) {
+    const fhG = groupOf(s.firstHit);
+    if (cleared) foul = s.firstHit !== 8; else foul = fhG !== pl.group;
+  } else if (!foul && !pl.group && !game.breakShot && s.firstHit === 8) foul = true;
+  if (eight) {
+    const won = !game.breakShot && !foul && myGroupBefore && cleared;
+    if (game.breakShot && !scratch) { P.setBall(P.balls[8], HL / 2, 0); toast('8 açılışta düştü, yerine kondu'); }
+    else return finish(won ? game.cur : 1 - game.cur, won ? '8 topu soktu!' : scratch ? 'Beyaz da düştü: 8 topta faul' : !myGroupBefore || !cleared ? '8 top erken düştü' : '8 topta faul');
+  }
+  // grup belirleme (açılıştan sonra, faulsüz ilk sokuş)
+  if (!pl.group && !game.breakShot && !foul && objs.length) {
+    pl.group = groupOf(objs[0]); other.group = pl.group === 'solid' ? 'stripe' : 'solid';
+    toast(`Oyuncu ${game.cur + 1}: ${pl.group === 'solid' ? 'düz toplar' : 'çizgili toplar'}`);
+  }
+  game.breakShot = false;
+  const scored = pl.group ? objs.some(n => groupOf(n) === pl.group) : objs.length > 0;
+  if (foul) {
+    game.cur = 1 - game.cur;
+    toast(`Faul! Oyuncu ${game.cur + 1} beyazı istediği yere koyar`, 2200);
+    if (scratch) P.setBall(P.cueBall, -HL / 2, 0);
+    return setPhase('place');
+  }
+  if (!scored) { game.cur = 1 - game.cur; toast(`Sıra Oyuncu ${game.cur + 1}'de`); }
+  setPhase('aim');
+}
+function finish(winner, why) {
+  game.phase = 'over'; ui(); msg('');
+  $('#overH').textContent = `Oyuncu ${winner + 1} kazandı`; $('#overP').textContent = why;
+  setTimeout(() => showOv('ovOver'), 900);
+}
+
+/* ---------- nişan ve vuruş ---------- */
+const cueXZ = () => { const t = P.cueBall.body.translation(); return [t.x, t.z]; };
+function aimDir() { return [Math.cos(game.aim), Math.sin(game.aim)]; }
+function shoot(speed) {
+  const [dx, dz] = aimDir();
+  P.strike(dx, dz, speed, game.spinA, game.spinB);
+  snd('cue', speed / 4); vib(18);
+  game.spinA = game.spinB = 0; paintSpin();
+  arm.on = false; arm.fine = 0; game.still = 0; game.overview = 0;
+  setPhase('roll');
+}
+// beyazın yolu: ilk çarpacağı top ya da bant
+function trace() {
+  const [x0, z0] = cueXZ(), [dx, dz] = aimDir();
+  let best = Infinity, hit = null;
+  for (const b of P.balls) {
+    if (!b.on || b === P.cueBall) continue;
+    const t = b.body.translation(), ox = t.x - x0, oz = t.z - z0, along = ox * dx + oz * dz;
+    if (along <= 0) continue;
+    const perp2 = ox * ox + oz * oz - along * along, rr = 4 * R * R;
+    if (perp2 > rr) continue;
+    const s = along - Math.sqrt(rr - perp2);
+    if (s < best) { best = s; hit = b; }
+  }
+  // bant
+  const lim = [(HL - R - x0 * Math.sign(dx)) / Math.abs(dx || 1e-9), (HW - R - z0 * Math.sign(dz)) / Math.abs(dz || 1e-9)];
+  const sw = Math.min(...lim.map(v => v > 0 ? v : Infinity));
+  if (!hit || sw < best) return { s: sw, cushion: lim[0] < lim[1] ? 'x' : 'z' };
+  return { s: best, ball: hit };
+}
+function drawGuide() {
+  const show = cfg.guide && game.phase === 'aim' && P.cueBall.on;
+  if (!show) { gLine.visible = gLine2.visible = gObj.visible = ghost.visible = false; return; }
+  const [x0, z0] = cueXZ(), [dx, dz] = aimDir(), tr = trace();
+  const gx = x0 + dx * tr.s, gz = z0 + dz * tr.s;
+  setRibbon(gLine, x0 + dx * R, z0 + dz * R, gx, gz);
+  ghost.visible = true; ghost.position.set(gx, .0012, gz);
+  if (tr.ball) {
+    const t = tr.ball.body.translation(); let ox = t.x - gx, oz = t.z - gz; const l = Math.hypot(ox, oz); ox /= l; oz /= l;
+    setRibbon(gObj, t.x, t.z, t.x + ox * .3, t.z + oz * .3, .005);
+    // beyazın sapma yönü (90° kuralı)
+    let tx = dx - ox * (dx * ox + dz * oz), tz = dz - oz * (dx * ox + dz * oz); const tl = Math.hypot(tx, tz);
+    if (tl > .05) setRibbon(gLine2, gx, gz, gx + tx / tl * .15 * tl, gz + tz / tl * .15 * tl, .003); else gLine2.visible = false;
+  } else {
+    gObj.visible = false;
+    const rx = tr.cushion === 'x' ? -dx : dx, rz = tr.cushion === 'z' ? -dz : dz;
+    setRibbon(gLine2, gx, gz, gx + rx * .2, gz + rz * .2, .003);
+  }
+}
+function placeCue(back) {   // istaka: uç beyazın arkasında, nişan yönünde
+  if (!(game.phase === 'aim') || !P.cueBall.on) { cue.visible = false; return; }
+  cue.visible = true;
+  const [x0, z0] = cueXZ(), [dx, dz] = aimDir(), d = R + .004 + back;
+  const offY = game.spinB * R, offS = game.spinA * R;
+  cue.position.set(x0 - dx * d + (-dz) * offS, R + offY, z0 - dz * d + dx * offS);
+  cue.rotation.set(0, Math.atan2(-dx, -dz), 0);
+  cue.rotateX(-.07);
+}
+
+/* ---------- AR'sız kamera ---------- */
+const camT = new THREE.Vector3(), camP = new THREE.Vector3(), tmpV = new THREE.Vector3();
+function cameraNonAR(dt) {
+  const [dx, dz] = aimDir();
+  let tx, tz, dist, pitch, yawX, yawZ;
+  if (game.phase === 'roll' || game.phase === 'over' || game.phase === 'menu') {
+    tx = 0; tz = 0; dist = 2.3; pitch = 1.0; yawX = game.phase === 'menu' ? Math.cos(performance.now() / 9000) : dx; yawZ = game.phase === 'menu' ? Math.sin(performance.now() / 9000) : dz;
+    if (game.phase === 'roll') { yawX = cam.userData.yx ?? dx; yawZ = cam.userData.yz ?? dz; }
+  } else if (game.phase === 'place') { tx = 0; tz = 0; dist = 2.0; pitch = 1.2; yawX = 1; yawZ = 0; }
+  else { [tx, tz] = cueXZ(); dist = .9; pitch = game.pitch; yawX = dx; yawZ = dz; cam.userData.yx = dx; cam.userData.yz = dz; }
+  const asp = innerWidth / innerHeight; if (asp < 1) dist *= 1.5;
+  const goal = tmpV.set(tx - yawX * dist * Math.cos(pitch), TABLE_H + dist * Math.sin(pitch), tz - yawZ * dist * Math.cos(pitch));
+  const k = Math.min(1, dt * (game.phase === 'aim' ? 14 : 3));
+  camP.lerp(goal, k); camT.lerp(new THREE.Vector3(tx, TABLE_H, tz), k);
+  cam.position.copy(camP); cam.lookAt(camT);
+}
+function resize() { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.fov = innerWidth < innerHeight ? 62 : 48; cam.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+/* ---------- dokunma ---------- */
+const touch = $('#touch'), ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+let drag = null;
+function clothPoint(px, py) {   // ekrandaki noktanın çuha üzerindeki yeri (masa koordinatı)
+  ndc.set(px / innerWidth * 2 - 1, -(py / innerHeight) * 2 + 1);
+  const c = arMode ? (renderer.xr.getCamera().cameras?.[0] || renderer.xr.getCamera()) : cam;
+  ray.setFromCamera(ndc, c);
+  const inv = tbl.matrixWorld.clone().invert(), o = ray.ray.origin.clone().applyMatrix4(inv), d = ray.ray.direction.clone().transformDirection(inv);
+  if (Math.abs(d.y) < 1e-5) return null; const t = (R - o.y) / d.y; if (t < 0) return null;
+  return [o.x + d.x * t, o.z + d.z * t];
+}
+touch.addEventListener('pointerdown', e => {
+  ensureAudio();
+  if (arMode && !placed) { if (lastHit) placeTable(lastHit); return; }
+  if (drag) return;
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX };
+  try { touch.setPointerCapture(e.pointerId); } catch (_) {}
+  if (arMode && game.phase === 'aim' && cfg.arShot === 'push') armShot(e);
+  if (!arMode && game.phase === 'place') moveCueTo(e.clientX, e.clientY);
+});
+touch.addEventListener('pointermove', e => {
+  if (!drag || drag.id !== e.pointerId) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
+  if (game.phase === 'aim') {
+    if (!arMode) {
+      // yavaş sürükleme hassas, hızlı sürükleme hızlı döner
+      const f = Math.abs(dx) < 3 ? .0012 : .0045;
+      game.aim -= dx * f; game.pitch = clamp(game.pitch + dy * .004, .12, 1.2);
+    } else if (arm.on) arm.fine -= dx * .0012;
+    else if (cfg.arShot === 'bar') arm.fine -= dx * .0012;
+  } else if (game.phase === 'place' && !arMode) moveCueTo(e.clientX, e.clientY);
+});
+function endDrag(e) { if (!drag || drag.id !== e.pointerId) return; drag = null; if (arm.on) { arm.on = false; $('#ring').style.display = 'none'; } }
+touch.addEventListener('pointerup', endDrag); touch.addEventListener('pointercancel', endDrag);
+function moveCueTo(px, py) {
+  const p = clothPoint(px, py); if (!p) return;
+  if (P.freeSpot(p[0], p[1])) P.setBall(P.cueBall, p[0], p[1]);
+}
+$('#btnOK').onclick = () => { if (game.phase === 'place' && P.freeSpot(...cueXZ())) { setPhase('aim'); } };
+
+// güç çubuğu
+{
+  const el = $('#power'), fill = $('#powFill'); let pw = null;
+  const val = y => { const r = el.getBoundingClientRect(); return clamp((y - pw.y0) / (r.height * .8), 0, 1); };
+  el.addEventListener('pointerdown', e => { ensureAudio(); pw = { id: e.pointerId, y0: e.clientY, v: 0 }; try { el.setPointerCapture(e.pointerId); } catch (_) {} e.stopPropagation(); });
+  el.addEventListener('pointermove', e => { if (!pw || pw.id !== e.pointerId) return; pw.v = val(e.clientY); fill.style.height = pw.v * 100 + '%'; game.pull = pw.v; });
+  const up = e => { if (!pw || pw.id !== e.pointerId) return; const v = pw.v; pw = null; fill.style.height = '0'; game.pull = 0; if (v > .03 && game.phase === 'aim') shoot(.25 + v * v * 7); };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+}
+// falso seçici
+function paintSpin() { const d = $('#spinDot'); d.style.left = 50 + game.spinA * 80 + '%'; d.style.top = 50 - game.spinB * 80 + '%'; }
+{
+  const el = $('#spin'); let id = null, lastTap = 0;
+  const set = e => { const r = el.getBoundingClientRect(); let a = (e.clientX - r.left) / r.width - .5, b = .5 - (e.clientY - r.top) / r.height; const l = Math.hypot(a, b); if (l > .5) { a *= .5 / l; b *= .5 / l; } game.spinA = a; game.spinB = b; paintSpin(); };
+  el.addEventListener('pointerdown', e => { id = e.pointerId; try { el.setPointerCapture(id); } catch (_) {} const n = performance.now(); if (n - lastTap < 300) { game.spinA = game.spinB = 0; paintSpin(); } else set(e); lastTap = n; e.stopPropagation(); });
+  el.addEventListener('pointermove', e => { if (e.pointerId === id) set(e); });
+  el.addEventListener('pointerup', () => { id = null; });
+}
+
+/* ---------- AR ---------- */
+async function checkAR() {
+  let ok = false; try { ok = !!(navigator.xr && await navigator.xr.isSessionSupported('immersive-ar')); } catch (e) { ok = false; }
+  const framed = window.self !== window.top;
+  $('#btnAR').disabled = !ok;
+  const n = $('#support'); n.classList.toggle('warn', !ok);
+  n.textContent = ok ? 'AR hazır. Başlatınca kamera izni istenecek.' : framed ? 'Claude önizlemesinde AR açılmaz. Sayfayı Android telefonda Chrome ile https adresinden aç. Şimdilik ekranda oynayabilirsin.'
+    : 'Bu tarayıcıda AR yok (Android + Chrome + Google Play AR Hizmetleri gerekir; iPhone desteklemiyor). Ekranda oynayabilirsin.';
+}
+async function startAR() {
+  ensureAudio();
+  try {
+    session = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['hit-test'], optionalFeatures: ['dom-overlay', 'local-floor'], domOverlay: { root: $('#ui') } });
+  } catch (e) { $('#support').textContent = 'AR başlatılamadı: ' + (e && e.message || 'bilinmeyen hata'); $('#support').classList.add('warn'); return; }
+  arMode = true; document.body.classList.add('ar'); hideOv();
+  floor.visible = false; renderer.shadowMap.enabled = false; for (const l of lamps) l.visible = false; hemi.intensity = 1.1;
+  renderer.xr.setReferenceSpaceType('local');
+  await renderer.xr.setSession(session);
+  const viewer = await session.requestReferenceSpace('viewer');
+  hitSource = await session.requestHitTestSource({ space: viewer });
+  session.addEventListener('end', endAR);
+  $('#ui').addEventListener('beforexrselect', e => e.preventDefault());
+  placed = false; root.visible = false;
+  const S = +cfg.size; root.scale.setScalar(S); legs.visible = S >= .99; tbl.position.y = S >= .99 ? TABLE_H : .16;
+  if (game.phase === 'menu') newGame();
+  game.phase = game.phase === 'over' ? 'aim' : game.phase; ui();
+  msg(S >= .99 ? 'Telefonu yere doğrult, yavaşça gezdir. Sarı halka çıkınca ekrana dokun.' : 'Telefonu bir sehpaya ya da masaya doğrult. Sarı halka çıkınca dokun.');
+}
+function placeTable(m) {
+  const mat = new THREE.Matrix4().fromArray(m), p = new THREE.Vector3().setFromMatrixPosition(mat);
+  root.position.copy(p);
+  // masanın uzun kenarı karşına gelsin (masanın z ekseni sana bakar)
+  root.rotation.set(0, Math.atan2(phoneW.x - p.x, phoneW.z - p.z), 0);
+  placed = true; reticle.visible = false; root.visible = true; ui();
+}
+function endAR() {
+  session = null; hitSource = null; arMode = false; placed = false;
+  document.body.classList.remove('ar'); floor.visible = true; renderer.shadowMap.enabled = true; for (const l of lamps) l.visible = true; hemi.intensity = .7;
+  root.position.set(0, 0, 0); root.rotation.set(0, 0, 0); root.scale.setScalar(1); root.visible = true; legs.visible = true; tbl.position.y = TABLE_H; reticle.visible = false;
+  ui(); resize();
+}
+$('#btnPlace').onclick = () => { placed = false; root.visible = false; ui(); msg('Sarı halka çıkınca dokun.'); };
+$('#btnRotL').onclick = () => { root.rotation.y += Math.PI / 12; };
+$('#btnRotR').onclick = () => { root.rotation.y -= Math.PI / 12; };
+
+// telefonun masa koordinatlarındaki yeri ve hızı
+const _q = new THREE.Quaternion();
+function updatePhone(pose) {
+  const p = pose.transform.position, o = pose.transform.orientation;
+  root.updateMatrixWorld(true);
+  phoneW.set(p.x, p.y, p.z); phone.copy(phoneW); tbl.worldToLocal(phone);
+  _q.set(o.x, o.y, o.z, o.w); phoneFwd.set(0, 0, -1).applyQuaternion(_q).transformDirection(new THREE.Matrix4().copy(tbl.matrixWorld).invert());
+  const now = performance.now();
+  phoneHist.push({ t: now, x: phone.x, y: phone.y, z: phone.z }); while (phoneHist.length > 2 && now - phoneHist[0].t > 70) phoneHist.shift();
+}
+function phoneVel() {   // masa birimi / s
+  if (phoneHist.length < 2) return [0, 0];
+  const a = phoneHist[0], b = phoneHist[phoneHist.length - 1], dt = (b.t - a.t) / 1000;
+  return dt > .01 ? [(b.x - a.x) / dt, (b.z - a.z) / dt] : [0, 0];
+}
+function phoneAim() {   // telefondan beyaza yatay yön
+  const [x0, z0] = cueXZ(), dx = x0 - phone.x, dz = z0 - phone.z, l = Math.hypot(dx, dz);
+  return l < .12 ? null : Math.atan2(dz, dx);
+}
+function armShot(e) {
+  const a = phoneAim();
+  if (a == null) { msg('Telefon beyaz topun tam üstünde: biraz arkasına geç.'); return; }
+  arm.on = true; arm.start.copy(phone); arm.fine = 0; arm.base = a; arm.gap = GAP0;
+  const r = $('#ring'); r.style.display = 'block'; r.style.left = e.clientX + 'px'; r.style.top = e.clientY + 'px';
+  vib(8);
+}
+function arAim() {
+  if (game.phase !== 'aim') return;
+  if (cfg.arShot === 'push' && arm.on) {
+    game.aim = arm.base + arm.fine;
+    const [dx, dz] = aimDir();
+    const along = (phone.x - arm.start.x) * dx + (phone.z - arm.start.z) * dz;   // topa doğru ilerleme (masa birimi)
+    arm.gap = clamp(GAP0 - along, 0, .5);
+    const [vx, vz] = phoneVel(), vAlong = vx * dx + vz * dz;
+    if (GAP0 - along <= 0) {
+      const real = Math.max(0, vAlong) * root.scale.x;   // gerçek m/s
+      shoot(clamp(real * K_PUSH, .15, PT.MAX_V));
+      $('#ring').style.display = 'none';
+    }
+  } else {
+    const a = phoneAim();
+    if (a != null) {   // titremesin diye yumuşat
+      const tgt = a + (cfg.arShot === 'bar' ? arm.fine : 0);
+      let d = tgt - game.aim; d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI; game.aim += d * .25;
+    }
+    arm.gap = GAP0 + (game.pull || 0) * .3;
+  }
+}
+
+/* ---------- döngü ---------- */
+function syncBalls(dt) {
+  for (const b of P.balls) {
+    const m = ballMeshes[b.n], s = ballShadows[b.n];
+    if (b.on) {
+      const t = b.body.translation(), q = b.body.rotation();
+      m.visible = true; m.position.set(t.x, t.y, t.z); m.quaternion.set(q.x, q.y, q.z, q.w);
+      s.visible = t.y < R * 2; s.position.x = t.x; s.position.z = t.z;
+    } else {
+      s.visible = false;
+      const d = dropping.find(x => x.n === b.n);
+      if (!d && m.visible && !m.userData.gone) {
+        const PK = POCKETS[b.pocket] || { x: m.position.x, z: m.position.z, depth: 1 };
+        const tx = PK.depth > 0 ? PK.x + Math.sign(PK.x) * .018 : 0, tz = PK.depth > 0 ? PK.z + Math.sign(PK.z) * .018 : PK.z + Math.sign(PK.z) * .03;
+        dropping.push({ n: b.n, t: 0, x0: m.position.x, z0: m.position.z, tx, tz }); m.userData.gone = true; snd('drop', .7);
+      }
+    }
+  }
+  for (let i = dropping.length - 1; i >= 0; i--) {
+    const d = dropping[i], m = ballMeshes[d.n]; d.t += dt;
+    const k = Math.min(1, d.t / .18); m.position.set(d.x0 + (d.tx - d.x0) * k, R - d.t * d.t * 4, d.z0 + (d.tz - d.z0) * k);
+    if (d.t > .45) { m.visible = false; dropping.splice(i, 1); }
+  }
+  for (const b of P.balls) if (b.on) ballMeshes[b.n].userData.gone = false;
+}
+const prevV = new Array(16).fill(0);
+function sounds() {
+  for (const b of P.balls) {
+    if (!b.on) { prevV[b.n] = 0; continue; }
+    const v = b.body.linvel(), sp = Math.hypot(v.x, v.z), d = Math.abs(sp - prevV[b.n]);
+    if (d > .12) { const t = b.body.translation(); const nearRail = Math.abs(t.x) > HL - R - .01 || Math.abs(t.z) > HW - R - .01; snd(nearRail ? 'thud' : 'click', d / 3); }
+    prevV[b.n] = sp;
+  }
+}
+function update(dt) {
+  if (!P) return;
+  if (game.phase === 'roll') {
+    P.step(dt); sounds();
+    if (!P.moving()) game.still += dt; else game.still = 0;
+    if (game.still > .35 || (P.shot && P.shot.t > 40)) { P.stopAll(); const s = P.endShot(); if (s) judge(s); else setPhase('aim'); }
+  } else if (game.phase === 'place' && arMode && placed) {
+    const p = phoneRayCloth(); if (p && P.freeSpot(p[0], p[1])) P.setBall(P.cueBall, p[0], p[1]);
+  } else if (game.phase === 'menu') { P.step(dt); }
+  if (arMode && placed) arAim();
+  syncBalls(dt); drawGuide();
+  placeCue(game.phase === 'aim' ? (arMode ? arm.gap : GAP0 + (game.pull || 0) * .3) - GAP0 + .02 : 0);
+  if (!arMode) cameraNonAR(dt);
+}
+function phoneRayCloth() {   // telefonun baktığı çuha noktası
+  if (Math.abs(phoneFwd.y) < 1e-4) return null; const t = (R - phone.y) / phoneFwd.y; if (t < 0) return null;
+  return [phone.x + phoneFwd.x * t, phone.z + phoneFwd.z * t];
+}
+let last = performance.now(), loopOn = true;
+function loop(time, frame) {
+  if (!loopOn) return;
+  const now = performance.now(), dt = Math.min(1 / 30, (now - last) / 1000); last = now;
+  if (frame && arMode) {
+    const ref = renderer.xr.getReferenceSpace(), pose = frame.getViewerPose(ref);
+    if (pose) updatePhone(pose);
+    if (!placed && hitSource) {
+      const hits = frame.getHitTestResults(hitSource);
+      if (hits.length) { lastHit = hits[0].getPose(ref).transform.matrix; reticle.matrix.fromArray(lastHit); reticle.visible = true; } else reticle.visible = false;
+    }
+  }
+  update(dt);
+  renderer.render(scene, cam);
+}
+renderer.setAnimationLoop(loop);
+
+/* ---------- menüler ---------- */
+function showOv(id) { for (const o of document.querySelectorAll('.ov')) o.classList.toggle('on', o.id === id); }
+function hideOv() { for (const o of document.querySelectorAll('.ov')) o.classList.remove('on'); }
+for (const seg of document.querySelectorAll('[data-seg]')) {
+  const key = seg.dataset.seg;
+  [...seg.children].forEach(b => b.onclick = () => { cfg[key] = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v; store.set(key, cfg[key]); paintSegs(); ui(); });
+}
+function paintSegs() { for (const seg of document.querySelectorAll('[data-seg]')) [...seg.children].forEach(b => b.setAttribute('aria-pressed', String(cfg[seg.dataset.seg]) === b.dataset.v)); }
+paintSegs();
+for (const k of ['guide', 'sound']) { const el = $('#' + k); el.checked = cfg[k]; el.onchange = () => { cfg[k] = el.checked; store.set(k, cfg[k]); ui(); }; }
+$('#btnGuide').onclick = () => { cfg.guide = !cfg.guide; store.set('guide', cfg.guide); $('#guide').checked = cfg.guide; ui(); };
+$('#btnScreen').onclick = () => { ensureAudio(); hideOv(); newGame(); };
+$('#btnAR').onclick = startAR;
+$('#btnMenu').onclick = () => showOv('ovMenu');
+$('#btnResume').onclick = hideOv;
+$('#btnNew').onclick = () => { hideOv(); newGame(); };
+$('#btnAgain').onclick = () => { hideOv(); newGame(); };
+const home = () => { if (session) session.end(); game.phase = 'menu'; ui(); msg(''); showOv('ovStart'); };
+$('#btnHome').onclick = home; $('#btnHome2').onclick = home;
+checkAR();
+
+RAPIER.init().then(() => {
+  P = createPool(RAPIER); P.rack();
+  for (const b of P.balls) { const t = b.body.translation(); ballMeshes[b.n].position.set(t.x, t.y, t.z); }
+  const bs = $('#btnScreen'); bs.disabled = false; bs.textContent = 'Ekranda oyna';
+  camP.set(-2, TABLE_H + 1.6, 0); camT.set(0, TABLE_H, 0);
+  ui();
+  if (location.hash.startsWith('#test')) window.__b = { P, game, cfg, cam, root, tbl, renderer, update, phone, arm, placeTable, newGame, shoot, trace, judge, THREE,
+    get placed() { return placed; }, get arMode() { return arMode; }, get lastHit() { return lastHit; }, phoneW, stop: () => { loopOn = false; renderer.setAnimationLoop(null); }, render: () => renderer.render(scene, cam) };
+}).catch(e => { $('#btnScreen').textContent = 'Fizik yüklenemedi'; console.error(e); });
+}
+
+</script>
+</body>
+</html>

@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1610">
+<title>Langırt</title>
+<meta name="claude:search" content="Langırt, telefonda yatay oynanan üç boyutlu bir langırt (masa futbolu) oyunu. Masaya yandan bakılır; parmakla kendi kollarından birini tutup yukarı-aşağı kaydırınca çubuk kayar, sağa-sola kaydırınca oyuncular döner ve vurur; iki parmakla iki kol aynı anda oynanır, basılı tutunca top ayakta durur. Bilgisayara karşı 5 gole kadar oynanır, kamera açısı sağ üstteki şeritle ayarlanır.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#f3efe4;--dim:rgba(243,239,228,.76);--acc:#ffcf33;--glass:rgba(8,16,12,.78);--card:#10251a;--blue:#8fb8ff;--red:#ff9a8f}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overscroll-behavior:none}
+body{background:radial-gradient(110% 80% at 50% 35%,#1e3a27 0%,#0b1610 55%,#050a07 100%);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+h1,h2,.big,.score b{font-family:"Russo One",Inter,sans-serif;font-weight:400;line-height:1.05;margin:0}
+button{font:600 15px/1.1 Inter,system-ui,sans-serif;color:inherit;border:0;border-radius:12px;min-height:44px;padding:0 16px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#stage{position:fixed;inset:0;touch-action:none}
+#stage canvas{display:block;width:100%;height:100%}
+.hud{position:fixed;left:0;right:0;top:0;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 12px) 0 calc(env(safe-area-inset-left) + 12px);pointer-events:none}
+.score{display:flex;align-items:center;gap:9px;background:var(--glass);padding:5px 14px;border-radius:14px;font-weight:800;font-size:13px}
+.score b{font-size:26px;min-width:1ch;text-align:center}
+.score .me{color:var(--blue)}.score .ai{color:var(--red)}
+.hud button{pointer-events:auto;background:var(--glass);min-width:44px;padding:0 12px}
+.hud .grp{display:flex;gap:8px}
+.hud [hidden]{display:none}
+#camPill{display:flex;align-items:center;gap:8px;touch-action:none;padding:0 14px;min-height:48px}
+#camPill .track{width:6px;height:30px;border-radius:3px;background:rgba(255,255,255,.2);position:relative}
+#camPill .knob{position:absolute;left:-4px;width:14px;height:14px;border-radius:50%;background:var(--acc)}
+#camPill.drag{background:var(--acc);color:#1c1400}
+</style>
+<div id="stage"></div>
+<header class="hud">
+  <div class="grp">
+  <button id="btnPause" aria-label="Duraklat ve ayarlar"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="2" width="4" height="12" rx="1.4" fill="currentColor"/><rect x="9.5" y="2" width="4" height="12" rx="1.4" fill="currentColor"/></svg></button>
+  <button id="btnFull" aria-label="Tam ekran"><svg id="icoFullOn" width="20" height="20" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 7V2h5M11 2h5v5M16 11v5h-5M7 16H2v-5" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><svg id="icoFullOff" width="20" height="20" viewBox="0 0 18 18" aria-hidden="true" style="display:none"><path d="M7 2v5H2M16 7h-5V2M11 16v-5h5M2 11h5v5" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  </div>
+  <div class="score" aria-live="polite"><span class="me">Sen</span><b id="sMe">0</b><span>:</span><b id="sAi">0</b><span class="ai">Rakip</span></div>
+  <button id="camPill" aria-label="Kamera açısı: basılı tutup yukarı-aşağı kaydır"><span>Açı</span><span class="track"><span class="knob" id="camKnob"></span></span></button>
+</header>
+
+<style>
+.hint{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 10px);transform:translateX(-50%);background:var(--glass);padding:7px 14px;border-radius:12px;font-size:14px;max-width:min(80vw,560px);text-align:center;pointer-events:none;transition:opacity .3s}
+.hint:empty{opacity:0}
+.toast{position:fixed;inset:0;display:grid;place-items:center;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+.big{font-size:clamp(40px,8vw,96px);color:var(--acc);text-shadow:0 6px 0 #6b4a00,0 14px 44px rgba(0,0,0,.6);transform:rotate(-4deg)}
+.big.ai{color:#ff8a7a;text-shadow:0 6px 0 #6e1209,0 14px 44px rgba(0,0,0,.6)}
+.rot{position:fixed;inset:0;display:none;place-items:center;background:rgba(4,10,7,.9);text-align:center;padding:24px;font-size:18px;z-index:5}
+@media (orientation:portrait){.rot.show{display:grid}}
+</style>
+<div class="hint" id="hint"></div>
+<div class="fing" id="f0"></div><div class="fing" id="f1"></div>
+<div class="toast"><div class="big" id="toastT">GOL!</div></div>
+<div class="rot" id="rot"><div><h2 style="color:var(--acc);font-size:30px">Telefonu yan çevir</h2><p style="color:var(--dim)">Langırt yatay ekranda oynanır.</p></div></div>
+
+<style>
+.ov{position:fixed;inset:0;display:none;place-items:center;background:rgba(4,10,7,.76);padding:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 14px) calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 14px);overflow:auto;z-index:4}
+.ov.on{display:grid}
+.card{width:min(100%,820px);background:var(--card);border:1px solid rgba(255,255,255,.1);border-radius:20px;padding:20px 22px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px 26px;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.card h1{font-size:clamp(34px,6vw,50px);color:var(--acc)}
+.card h2{font-size:28px}
+.card p{margin:8px 0 0;color:var(--dim)}
+.tips{margin:12px 0 0;padding:0;list-style:none;display:grid;gap:8px;font-size:15px}
+.tips li{display:grid;grid-template-columns:38px 1fr;gap:10px;align-items:center}
+.tips svg{width:38px;height:38px}
+.col{display:flex;flex-direction:column;gap:9px;justify-content:center}
+.lbl{font-size:13px;color:var(--dim)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;background:rgba(0,0,0,.28);padding:4px;border-radius:14px}
+.seg button{background:transparent;min-height:40px;padding:0 6px}
+.seg button[aria-pressed=true]{background:var(--ink);color:#10251a}
+.pri{background:var(--acc);color:#1c1400;font-weight:800;min-height:52px;font-size:18px}
+.pri:disabled{opacity:.6;cursor:default}
+.fing{position:fixed;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;border:3px solid rgba(255,207,51,.85);background:rgba(255,207,51,.12);pointer-events:none;z-index:2;display:none}
+.sec{background:rgba(255,255,255,.1)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+.row input[type=range]{flex:1;accent-color:var(--acc);height:30px}
+.row input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
+</style>
+<section class="ov on" id="ovStart" aria-label="Başlangıç">
+  <div class="card">
+    <div>
+      <h1>Langırt</h1>
+      <ul class="tips">
+        <li><svg viewBox="0 0 38 38" aria-hidden="true"><circle cx="19" cy="19" r="17" fill="#1d7a43"/><rect x="17" y="5" width="4" height="28" rx="2" fill="#dfe3ea"/><circle cx="19" cy="21" r="6" fill="#ffcf33" opacity=".9"/></svg><span><b>Tut:</b> kola dokun. Parmağın en yakın mavi kolu yakalar.</span></li>
+        <li><svg viewBox="0 0 38 38" aria-hidden="true"><circle cx="19" cy="19" r="17" fill="#1d7a43"/><path d="M19 6v26M13 12l6-6 6 6M13 26l6 6 6-6" stroke="#ffcf33" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Kaydır:</b> yukarı-aşağı. Dokunduğun yer parmağının altında kalır.</span></li>
+        <li><svg viewBox="0 0 38 38" aria-hidden="true"><circle cx="19" cy="19" r="17" fill="#1d7a43"/><path d="M6 19h26M12 13l-6 6 6 6M26 13l6 6-6 6" stroke="#ffcf33" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Döndür:</b> sağa-sola. Hızlı kaydırırsan sert vurur. Topu durdurmak için ayağı öne kaldırıp topun üstüne indir.</span></li>
+      </ul>
+    </div>
+    <div class="col">
+      <span class="lbl">Rakip</span>
+      <div class="seg" data-seg="diff"><button data-v="0">Kolay</button><button data-v="1">Orta</button><button data-v="2">Zor</button></div>
+      <button class="pri" id="btnPlay" disabled>Yükleniyor…</button>
+      <p class="lbl">İki parmakla iki kolu aynı anda oynatabilirsin. Kamera açısı sağ üstteki “Açı” şeridinden ayarlanır. 5 gol atan kazanır.</p>
+    </div>
+  </div>
+</section>
+<section class="ov" id="ovPause" aria-label="Ayarlar">
+  <div class="card">
+    <div class="col">
+      <h2>Mola</h2>
+      <span class="lbl">Rakip</span>
+      <div class="seg" data-seg="diff"><button data-v="0">Kolay</button><button data-v="1">Orta</button><button data-v="2">Zor</button></div>
+      <label class="row"><span>Kaydırma hassasiyeti</span><input type="range" id="sgain" min="0.5" max="2" step="0.05"></label>
+      <label class="row"><span>Dönüş hassasiyeti</span><input type="range" id="tgain" min="0.5" max="2" step="0.05"></label>
+      <label class="row"><span>Bırakınca kol dik dursun</span><input type="checkbox" id="upright"></label>
+      <label class="row"><span>Titreşim</span><input type="checkbox" id="vib"></label>
+    </div>
+    <div class="col">
+      <button class="pri" id="btnResume">Devam et</button>
+      <button class="sec" id="btnRestart">Maçı baştan başlat</button>
+      <button class="sec" id="btnMenu">Ana menü</button>
+    </div>
+  </div>
+</section>
+<section class="ov" id="ovOver" aria-label="Maç sonu">
+  <div class="card">
+    <div><h1 id="overH">Kazandın!</h1><p id="overP"></p></div>
+    <div class="col"><button class="pri" id="btnAgain">Rövanş</button><button class="sec" id="btnMenu2">Ana menü</button></div>
+  </div>
+</section>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.185.1/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import RAPIER from 'https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs';
+// ===== Langırt fizik çekirdeği (Rapier 3D). Tarayıcı ve testler aynı dosyayı kullanır. =====
+// Koordinatlar masa yüzeyine göre metre: y yukarı, x kol boyunca (+x senin tarafın), z masa boyu (+z senin kalen).
+const T = {
+  W: .68, L: 1.2, HW: .34, HL: .6, WT: .04, WH: .075,
+  BR: .017, BALL_M: .022,               // top: 34 mm, 22 g
+  GOAL_HW: .095, GOAL_H: .05,           // kale ağzı 19 x 5 cm
+  ROD_Y: .079,                          // kol ekseni yüksekliği: dik ayağın altı masadan 2 mm yukarıda
+  // oyuncu (kol eksenine göre): ayak, bacak, gövde, kafa
+  FOOT: { hx: .013, hy: .009, hz: .016, y: -.068, rr: .006 },
+  LEGS: { hx: .0115, hy: .018, hz: .0095, y: -.041 },
+  TORSO: { hx: .0135, hy: .024, hz: .0095, y: .001 },
+  HEAD: { r: .012, y: .037 },
+  LF: .068,                             // eksenden ayak merkezine
+  RAMP_W: .016, RAMP_H: .005            // duvar dibindeki eğimli kenar
+};
+const ROD_DEF = [
+  { z: .525, team: 0, n: 3, gap: .20, key: 'gk' },
+  { z: .375, team: 0, n: 2, gap: .24, key: 'df' },
+  { z: .225, team: 1, n: 3, gap: .20, key: 'at' },
+  { z: .075, team: 0, n: 5, gap: .12, key: 'md' },
+  { z: -.075, team: 1, n: 5, gap: .12, key: 'md' },
+  { z: -.225, team: 0, n: 3, gap: .20, key: 'at' },
+  { z: -.375, team: 1, n: 2, gap: .24, key: 'df' },
+  { z: -.525, team: 1, n: 3, gap: .20, key: 'gk' }
+];
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const TAU = Math.PI * 2;
+
+function createPhysics(R) {
+  const { HW, HL, WT, BR, GOAL_HW, GOAL_H, ROD_Y, RAMP_W, RAMP_H } = T;
+  const world = new R.World({ x: 0, y: -9.81, z: 0 });
+  world.timestep = 1 / 480;
+  world.lengthUnit = .1;
+  world.numSolverIterations = 8;
+  world.integrationParameters.contact_natural_frequency = 200;   // sert plastik: temaslar az esnesin
+  const G_TABLE = 1, G_BALL = 2, G_ROD = 4, grp = (m, f) => (m << 16) | f;
+  const gTable = grp(G_TABLE, G_BALL), gBall = grp(G_BALL, G_TABLE | G_ROD), gRod = grp(G_ROD, G_BALL);
+
+  // ---- masa ----
+  const fixed = world.createRigidBody(R.RigidBodyDesc.fixed());
+  const stat = (d, fr, re) => world.createCollider(d.setFriction(fr).setRestitution(re).setCollisionGroups(gTable), fixed);
+  const TOP = .3, POCKET = .09;
+  stat(R.ColliderDesc.cuboid(HW + WT, .05, HL + WT + POCKET + .02).setTranslation(0, -.05, 0), .35, .2);
+  for (const sx of [-1, 1]) stat(R.ColliderDesc.cuboid(WT / 2, TOP / 2, HL + WT + POCKET).setTranslation(sx * (HW + WT / 2), TOP / 2, 0), .12, .62);
+  const ew = (HW - GOAL_HW) / 2;
+  for (const sz of [-1, 1]) {
+    for (const sx of [-1, 1]) stat(R.ColliderDesc.cuboid(ew, TOP / 2, WT / 2).setTranslation(sx * (GOAL_HW + ew), TOP / 2, sz * (HL + WT / 2)), .12, .62);
+    stat(R.ColliderDesc.cuboid(GOAL_HW, (TOP - GOAL_H) / 2, WT / 2).setTranslation(0, GOAL_H + (TOP - GOAL_H) / 2, sz * (HL + WT / 2)), .12, .62);
+    // kale cebi
+    stat(R.ColliderDesc.cuboid(GOAL_HW + .02, TOP / 2, .01).setTranslation(0, TOP / 2, sz * (HL + WT + POCKET + .01)), .4, .05);
+    for (const sx of [-1, 1]) stat(R.ColliderDesc.cuboid(.01, TOP / 2, (WT + POCKET) / 2).setTranslation(sx * (GOAL_HW + .01), TOP / 2, sz * (HL + (WT + POCKET) / 2)), .3, .2);
+  }
+  stat(R.ColliderDesc.cuboid(HW + WT, .01, HL + WT + POCKET).setTranslation(0, TOP + .01, 0), .2, .5);  // görünmez kapak
+  // eğimli kenarlar (top duvar dibinde durmasın, içeri yuvarlansın)
+  const prism = p => R.ColliderDesc.convexHull(new Float32Array(p));
+  for (const sx of [-1, 1]) {
+    const x0 = sx * HW, x1 = sx * (HW - RAMP_W);
+    stat(prism([x0, 0, -HL, x1, 0, -HL, x0, RAMP_H, -HL, x0, 0, HL, x1, 0, HL, x0, RAMP_H, HL]), .35, .3);
+  }
+  for (const sz of [-1, 1]) for (const sx of [-1, 1]) {
+    const z0 = sz * HL, z1 = sz * (HL - RAMP_W), xa = sx * (GOAL_HW + .012), xb = sx * HW;
+    stat(prism([xa, 0, z0, xa, 0, z1, xa, RAMP_H, z0, xb, 0, z0, xb, 0, z1, xb, RAMP_H, z0]), .35, .3);
+  }
+
+  // ---- top ----
+  const ballBody = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(0, BR, 0).setCcdEnabled(true)
+    .setLinearDamping(.05).setAngularDamping(.15).setCanSleep(false));
+  const ballCol = world.createCollider(R.ColliderDesc.ball(BR).setMass(T.BALL_M).setFriction(.45).setRestitution(.55).setCollisionGroups(gBall), ballBody);
+
+  // ---- kollar: el ile sürülen dinamik gövdeler (sınırlı kuvvet, gerçek temas) ----
+  const rods = ROD_DEF.map((d, i) => {
+    const figs = Array.from({ length: d.n }, (_, k) => (k - (d.n - 1) / 2) * d.gap);
+    const range = Math.min(HW - .03 - figs[figs.length - 1], d.n > 1 ? d.gap * .6 : .16);
+    const body = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(0, ROD_Y, d.z)
+      .enabledTranslations(true, false, false).enabledRotations(true, false, false)
+      .setGravityScale(0).setCcdEnabled(true).setCanSleep(false)
+      .setAdditionalMassProperties(.35, { x: 0, y: 0, z: 0 }, { x: 2.5e-4, y: 2.5e-4, z: 2.5e-4 }, { x: 0, y: 0, z: 0, w: 1 }));   // çelik çubuk + sap + el
+    const cols = [];
+    const add = desc => { const c = world.createCollider(desc.setCollisionGroups(gRod).setDensity(350), body); cols.push(c); return c; };
+    for (const x of figs) {
+      const { FOOT: f, LEGS: l, TORSO: t, HEAD: h } = T;
+      // ayak ucu yuvarlak: topa kenarından vurunca açılı gider
+      add(R.ColliderDesc.roundCuboid(f.hx - f.rr, f.hy - f.rr, f.hz - f.rr, f.rr).setTranslation(x, f.y, 0).setFriction(.8).setRestitution(.5));
+      add(R.ColliderDesc.cuboid(l.hx, l.hy, l.hz).setTranslation(x, l.y, 0).setFriction(.6).setRestitution(.5));
+      add(R.ColliderDesc.cuboid(t.hx, t.hy, t.hz).setTranslation(x, t.y, 0).setFriction(.5).setRestitution(.5));
+      add(R.ColliderDesc.ball(h.r).setTranslation(x, h.y, 0).setFriction(.5).setRestitution(.5));
+    }
+    // çelik çubuk (havadaki top çarpabilir)
+    add(R.ColliderDesc.capsule(HW + .02, .0055).setRotation({ x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 }).setFriction(.2).setRestitution(.4).setDensity(0));
+    return { ...d, idx: i, figs, range, dir: d.team === 0 ? -1 : 1, body, cols, I: 1, M: 1, tauMax: 2, tauHold: .25, fMax: 45, pressing: false,
+      s: 0, th: 0, v: 0, w: 0, aBody: 0, aPrev: 0,
+      st: 0, tt: 0, stPrev: 0, ttPrev: 0,      // hedefler (kare başı ve önceki kare)
+      mode: 'ai', maxV: 3.5, maxW: 60, upright: true };
+  });
+  world.step();   // kütle özellikleri ilk adımda hesaplanır
+  for (const r of rods) { r.I = r.body.principalInertia().x; r.M = r.body.mass(); }
+  const colOwner = new Map();
+  for (const r of rods) for (const c of r.cols) colOwner.set(c.handle, r);
+
+  const ball = { x: 0, y: BR, z: 0, vx: 0, vy: 0, vz: 0, sp: 0, touch: null, hitV: 0, hitRod: null };
+
+  function drive(r, h, f, dt) {
+    const b = r.body, sg = -r.dir;
+    const v = b.linvel().x, w = b.angvel().x * sg;
+    let vDes, wDes, aS, aW;
+    if (r.mode === 'hand') {
+      // parmak: hedefe ileri besleme + sıkı takip, ama elin gücü sınırlı
+      const sT = r.stPrev + (r.st - r.stPrev) * f, tT = r.ttPrev + (r.tt - r.ttPrev) * f;
+      vDes = clamp((r.st - r.stPrev) / dt + (sT - r.s) * 70, -r.maxV, r.maxV);
+      wDes = clamp((r.tt - r.ttPrev) / dt + (tT - r.th) * 90, -r.maxW, r.maxW);
+      // elin gücü sınırlı; top ayağın altında sıkışmışken el yumuşak bastırır (ezmez)
+      aS = r.fMax / r.M; aW = (r.pressing ? r.tauHold : r.tauMax) / r.I;
+    } else if (r.mode === 'ai') {
+      vDes = clamp((r.st - r.s) * 30, -r.maxV, r.maxV);
+      wDes = clamp((r.tt - r.th) * 40, -r.maxW, r.maxW);
+      aS = r.fMax / r.M; aW = (r.pressing ? r.tauHold : r.tauMax) / r.I;
+    } else {   // bırakılmış kol: yatakta hafif sürtünme; istenirse yavaşça dikleşir
+      vDes = 0; aS = 1.5;
+      const off = r.th - Math.round(r.th / TAU) * TAU;
+      wDes = r.upright ? clamp(-off * 5, -5, 5) : 0; aW = r.upright ? 40 : 8;
+    }
+    const nv = v + clamp(vDes - v, -aS * h, aS * h), nw = w + clamp(wDes - w, -aW * h, aW * h);
+    b.setLinvel({ x: nv, y: 0, z: 0 }, true);
+    b.setAngvel({ x: nw * sg, y: 0, z: 0 }, true);
+  }
+
+  // dt: kare süresi. Kollar kare içinde hedefe doğru ara adımlarla yürür.
+  function step(dt) {
+    const n = Math.max(1, Math.round(dt / world.timestep)), h = world.timestep;
+    const v0x = ball.vx, v0y = ball.vy, v0z = ball.vz;
+    let maxHit = 0, hitRod = null;
+    const tr = touchingRod();
+    for (const r of rods) r.pressing = r === tr && Math.abs(r.w) < 3;
+    for (let i = 0; i < n; i++) {
+      const f = (i + 1) / n;
+      for (const r of rods) drive(r, h, f, n * h);
+      // yuvarlanma direnci (masada)
+      const bt = ballBody.translation(), bv = ballBody.linvel();
+      if (bt.y < BR + .002) {
+        const hs = Math.hypot(bv.x, bv.z), dec = .12 * h;
+        if (hs > 1e-4) { const k = Math.max(0, hs - dec) / hs; ballBody.setLinvel({ x: bv.x * k, y: bv.y, z: bv.z * k }, true); }
+      }
+      const pv = ballBody.linvel();
+      world.step();
+      const nv = ballBody.linvel(), dv = Math.hypot(nv.x - pv.x, nv.y - pv.y, nv.z - pv.z);
+      if (dv > maxHit) {
+        maxHit = dv; hitRod = null;
+        world.contactPairsWith(ballCol, c => { const o = colOwner.get(c.handle); if (o) hitRod = o; });
+      }
+      for (const r of rods) {
+        const t = r.body.translation();
+        if (Math.abs(t.x) > r.range) {   // lastik tampon
+          r.body.setTranslation({ x: clamp(t.x, -r.range, r.range), y: ROD_Y, z: r.z }, true);
+          const lv = r.body.linvel().x; r.body.setLinvel({ x: -lv * .2, y: 0, z: 0 }, true);
+        }
+        const q = r.body.rotation(), a = 2 * Math.atan2(q.x, q.w);
+        let d = a - r.aPrev; d -= Math.round(d / TAU) * TAU; r.aBody += d; r.aPrev = a;
+        r.th = -r.dir * r.aBody; r.s = r.body.translation().x;
+        r.v = r.body.linvel().x; r.w = r.body.angvel().x * -r.dir;
+      }
+    }
+    for (const r of rods) { r.stPrev = r.st; r.ttPrev = r.tt; }
+    readBall();
+    ball.hitV = maxHit; ball.hitRod = hitRod;
+    return ball;
+  }
+  function readBall() {
+    const t = ballBody.translation(), v = ballBody.linvel();
+    Object.assign(ball, { x: t.x, y: t.y, z: t.z, vx: v.x, vy: v.y, vz: v.z, sp: Math.hypot(v.x, v.z) });
+  }
+  function touchingRod() {
+    let who = null;
+    world.contactPair && world.contactPairsWith(ballCol, c => {
+      const o = colOwner.get(c.handle);
+      if (o) world.contactPair(ballCol, c, m => { if (m.numContacts() > 0) who = o; });
+    });
+    return who;
+  }
+  function placeBall(x, y, z, vx = 0, vy = 0, vz = 0) {
+    ballBody.setTranslation({ x, y, z }, true); ballBody.setLinvel({ x: vx, y: vy, z: vz }, true); ballBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    readBall();
+  }
+  function resetRods() {
+    for (const r of rods) {
+      r.body.setTranslation({ x: 0, y: ROD_Y, z: r.z }, true); r.body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+      r.body.setLinvel({ x: 0, y: 0, z: 0 }, true); r.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      Object.assign(r, { s: 0, th: 0, v: 0, w: 0, aBody: 0, aPrev: 0, st: 0, tt: 0, stPrev: 0, ttPrev: 0 });
+    }
+  }
+  const ballRot = () => ballBody.rotation();
+  return { world, rods, ball, step, placeBall, resetRods, touchingRod, ballRot, ballBody };
+}
+
+{
+const $ = s => document.querySelector(s);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('lm.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('lm.' + k, JSON.stringify(v)); } catch (e) {} }
+};
+const cfg = { diff: store.get('diff', 1), tgain: store.get('tgain', 1), upright: store.get('upright', true), vib: store.get('vib', true), el: store.get('el', .78), sgain: store.get('sgain', 1) };
+const EL_MIN = .38, EL_MAX = 1.38;
+// rakip: tepki süresi, kayma/dönüş hızı, bilek gücü, nişan hatası
+const DIFF = [
+  { react: .18, vmax: .9, wmax: 26, tau: .45, err: .05, aim: 0, setup: 0 },
+  { react: .10, vmax: 1.4, wmax: 40, tau: .8, err: .025, aim: .6, setup: .5 },
+  { react: .05, vmax: 2.1, wmax: 66, tau: 1.6, err: .012, aim: .95, setup: .7 }
+];
+// topa ayağın ortasından ne kadar yandan vurulursa o kadar açılı gider (fizik testinden: 1 cm ≈ 5°, 1.4 cm ≈ 13°, 1.8 cm ≈ 27°)
+function offsetForAngle(deg) {
+  const a = Math.abs(deg), pts = [[0, 0], [5, .010], [13, .014], [27, .018]];
+  let o = .018;
+  for (let i = 1; i < pts.length; i++) if (a <= pts[i][0]) { const [a0, o0] = pts[i - 1], [a1, o1] = pts[i]; o = o0 + (o1 - o0) * (a - a0) / (a1 - a0); break; }
+  return Math.sign(deg) * o;
+}
+const { W, L, HW, HL, WT, WH, BR, GOAL_HW, ROD_Y, LF, RAMP_W, RAMP_H } = T;
+const PY = .8, HX = .6, ME = 0, AI = 1;
+let P = null, rods = [], myRods = [];
+const game = { state: 'menu', score: [0, 0], timer: 0, gt: 0, lift: 0, prev: 'play', lastGoal: null, shake: 0, grabbed: false, still: 0, serve: null };
+
+/* ---------- sahne ---------- */
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = .9;
+$('#stage').appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x0b1610, 3.2, 7.5);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), .04).texture;
+scene.environmentIntensity = .4;
+const cam = new THREE.PerspectiveCamera(40, 1, .05, 30);
+scene.add(new THREE.HemisphereLight(0xfff0dc, 0x1a2a20, .55));
+const lamp = new THREE.SpotLight(0xfff1dc, 20, 4, .62, .5, 1.6);
+lamp.position.set(0, PY + 1.55, .05); lamp.target.position.set(0, PY, 0);
+lamp.castShadow = true; lamp.shadow.mapSize.set(1024, 1024); lamp.shadow.bias = -.0004; lamp.shadow.camera.near = .4; lamp.shadow.camera.far = 3;
+scene.add(lamp, lamp.target);
+const fill = new THREE.DirectionalLight(0x9fc4ff, .45); fill.position.set(1.5, 2, -1); scene.add(fill);
+
+function canvasTex(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+const pitchTex = canvasTex(512, 904, (g, w, h) => {
+  const n = 10, m = 12, cx = w / 2;
+  for (let i = 0; i < n; i++) { g.fillStyle = i % 2 ? '#22894a' : '#1c7c42'; g.fillRect(0, i * h / n, w, h / n + 1); }
+  g.strokeStyle = 'rgba(255,255,255,.88)'; g.lineWidth = 5;
+  g.strokeRect(m, m, w - 2 * m, h - 2 * m);
+  g.beginPath(); g.moveTo(m, h / 2); g.lineTo(w - m, h / 2); g.stroke();
+  g.beginPath(); g.arc(cx, h / 2, 72, 0, Math.PI * 2); g.stroke();
+  g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.arc(cx, h / 2, 7, 0, Math.PI * 2); g.fill();
+  for (const top of [true, false]) {
+    g.strokeRect(cx - 115, top ? m : h - m - 112, 230, 112); g.strokeRect(cx - 60, top ? m : h - m - 46, 120, 46);
+    g.beginPath(); g.arc(cx, top ? m + 112 : h - m - 112, 46, top ? 0 : Math.PI, top ? Math.PI : Math.PI * 2); g.stroke();
+  }
+});
+const floorTex = canvasTex(512, 512, (g, w, h) => {
+  for (let i = 0; i < 8; i++) {
+    g.fillStyle = `hsl(28,32%,${22 + (i * 37) % 9}%)`; g.fillRect(0, i * h / 8, w, h / 8);
+    g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, i * h / 8, w, 2); g.fillRect((i * 173) % w, i * h / 8, 2, h / 8);
+  }
+});
+floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping; floorTex.repeat.set(6, 6);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.MeshStandardMaterial({ map: floorTex, roughness: .75 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+
+const board = new THREE.Group(); board.position.y = PY; scene.add(board);
+const pitch = new THREE.Mesh(new THREE.PlaneGeometry(W, L), new THREE.MeshStandardMaterial({ map: pitchTex, roughness: .92 }));
+pitch.rotation.x = -Math.PI / 2; pitch.receiveShadow = true; board.add(pitch);
+const wood = new THREE.MeshStandardMaterial({ color: 0x9a5f2c, roughness: .42, metalness: .05 });
+const darkWood = new THREE.MeshStandardMaterial({ color: 0x3e2410, roughness: .6 });
+const black = new THREE.MeshStandardMaterial({ color: 0x0c0c0c, roughness: 1 });
+function box(parent, w, h, d, mat, x, y, z) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
+}
+for (const sx of [1, -1]) box(board, WT, WH, L + 2 * WT, wood, sx * (HW + WT / 2), WH / 2, 0);
+const ew = HW + WT - GOAL_HW;
+for (const sz of [1, -1]) {
+  for (const sx of [1, -1]) box(board, ew, WH, WT, wood, sx * (GOAL_HW + ew / 2), WH / 2, sz * (HL + WT / 2));
+  box(board, 2 * GOAL_HW, WH - T.GOAL_H, WT, new THREE.MeshStandardMaterial({ color: sz > 0 ? 0x2f80ff : 0xff4433, roughness: .45 }), 0, T.GOAL_H + (WH - T.GOAL_H) / 2, sz * (HL + WT / 2));
+  box(board, 2 * GOAL_HW, .05, .09, black, 0, .025, sz * (HL + WT + .045));
+}
+// duvar dibindeki eğimli kenarlar
+const rampMat = new THREE.MeshStandardMaterial({ color: 0x18703c, roughness: .9 });
+const slope = Math.atan2(RAMP_H, RAMP_W), rlen = Math.hypot(RAMP_W, RAMP_H);
+for (const sx of [1, -1]) { const m = box(board, rlen, .0015, L, rampMat, sx * (HW - RAMP_W / 2), RAMP_H / 2, 0); m.rotation.z = sx * slope; m.castShadow = false; }
+for (const sz of [1, -1]) for (const sx of [1, -1]) {
+  const len = HW - GOAL_HW - .012, m = box(board, len, .0015, rlen, rampMat, sx * (GOAL_HW + .012 + len / 2), RAMP_H / 2, sz * (HL - RAMP_W / 2));
+  m.rotation.x = -sz * slope; m.castShadow = false;
+}
+box(scene, W + 2 * WT + .05, .22, L + 2 * WT + .2, darkWood, 0, PY - .115, 0);
+for (const sx of [1, -1]) for (const sz of [1, -1]) box(scene, .075, PY - .22, .075, darkWood, sx * (HW + .02), (PY - .22) / 2, sz * (HL + .02));
+
+const rodMat = new THREE.MeshStandardMaterial({ color: 0xdfe3ea, metalness: 1, roughness: .18 });
+const rodGeo = new THREE.CylinderGeometry(.0055, .0055, 1.1, 14); rodGeo.rotateZ(Math.PI / 2);
+const handleGeo = new THREE.CylinderGeometry(.016, .016, .12, 18); handleGeo.rotateZ(Math.PI / 2);
+const bumperGeo = new THREE.CylinderGeometry(.011, .011, .02, 14); bumperGeo.rotateZ(Math.PI / 2);
+const { FOOT: FT, LEGS: LG, TORSO: TS, HEAD: HD } = T;
+const footGeo = new THREE.BoxGeometry(FT.hx * 2, FT.hy * 2, FT.hz * 2), legGeo = new THREE.BoxGeometry(LG.hx * 2, LG.hy * 2, LG.hz * 2);
+const torsoGeo = new THREE.BoxGeometry(TS.hx * 2, TS.hy * 2, TS.hz * 2), headGeo = new THREE.SphereGeometry(HD.r, 18, 14);
+const skin = new THREE.MeshStandardMaterial({ color: 0xf0c39a, roughness: .55 });
+const bumperMat = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: .6 });
+const shoe = new THREE.MeshStandardMaterial({ color: 0x1b1b1b, roughness: .5 });
+const TEAM = [[0x2f80ff, 0x13306e], [0xff4433, 0x6e1209]].map(([a, b]) => ({
+  shirt: new THREE.MeshStandardMaterial({ color: a, roughness: .35, metalness: .05 }), shorts: new THREE.MeshStandardMaterial({ color: b, roughness: .45 }),
+  handle: new THREE.MeshStandardMaterial({ color: a, roughness: .35 }) }));
+const heldMat = new THREE.MeshStandardMaterial({ color: 0xffcf33, emissive: 0x5a4200, roughness: .35 });
+const heldRod = new THREE.MeshStandardMaterial({ color: 0xffe9a3, metalness: 1, roughness: .18, emissive: 0x3a2a00 });
+function buildRodVisual(r) {
+  const g = new THREE.Group(); g.position.set(0, ROD_Y, r.z);
+  r.rodMesh = new THREE.Mesh(rodGeo, rodMat); r.rodMesh.castShadow = true; g.add(r.rodMesh);
+  for (const sx of [1, -1]) { const b = new THREE.Mesh(bumperGeo, bumperMat); b.position.x = sx * (HW - .006 - r.range); g.add(b); }
+  r.handle = new THREE.Mesh(handleGeo, TEAM[r.team].handle); r.handle.position.x = r.team === ME ? HX : -HX; r.handle.castShadow = true; g.add(r.handle);
+  for (const x of r.figs) for (const [geo, mat, y] of [[headGeo, skin, HD.y], [torsoGeo, TEAM[r.team].shirt, TS.y], [legGeo, TEAM[r.team].shorts, LG.y], [footGeo, shoe, FT.y]]) {
+    const m = new THREE.Mesh(geo, mat); m.position.set(x, y, 0); m.castShadow = true; m.receiveShadow = true; g.add(m);
+  }
+  r.mesh = g; board.add(g);
+}
+const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(BR, 28, 20), new THREE.MeshStandardMaterial({ roughness: .3,
+  map: canvasTex(128, 64, g => { g.fillStyle = '#fff3d1'; g.fillRect(0, 0, 128, 64); g.fillStyle = '#d9a441'; for (const [x, y] of [[20, 20], [64, 44], [108, 20]]) { g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); g.fill(); } }) }));
+ballMesh.castShadow = true; ballMesh.position.set(0, BR, 0); board.add(ballMesh);
+
+// Kamera tam senin tarafından bakar; sadece yukarı-aşağı eğilir. Masa ekran genişliğini doldurur.
+const fitPts = [];
+for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+  fitPts.push(new THREE.Vector3(sx * (HW + WT), PY + WH, sz * (HL + WT)));
+  fitPts.push(new THREE.Vector3(sx * GOAL_HW, PY, sz * (HL + WT + .07)));
+}
+const tmpP = new THREE.Vector3();
+const BAND_TOP = .70, BAND_BOT = -.84, EDGE = .955;
+function fit() {
+  const w = innerWidth, h = innerHeight, land = w >= h; renderer.setSize(w, h, false);
+  cam.aspect = w / h; cam.fov = land ? 30 : 46; cam.clearViewOffset();
+  const el = cfg.el;
+  let y0 = 0, y1 = 0;
+  for (let d = .5; d < 12; d += .01) {
+    cam.position.set(Math.cos(el) * d, PY + Math.sin(el) * d, 0); cam.lookAt(0, PY, 0);
+    cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    let ok = true; y0 = 9; y1 = -9;
+    for (const p of fitPts) {
+      tmpP.copy(p).project(cam);
+      if (tmpP.z >= 1 || Math.abs(tmpP.x) > EDGE) { ok = false; break; }
+      y0 = Math.min(y0, tmpP.y); y1 = Math.max(y1, tmpP.y);
+    }
+    if (ok && y1 - y0 < BAND_TOP - BAND_BOT) break;
+  }
+  const shift = (BAND_TOP + BAND_BOT) / 2 - (y0 + y1) / 2;
+  cam.setViewOffset(w, h, 0, shift * h / 2, w, h); cam.updateMatrixWorld();
+  cam.userData.base = cam.position.clone();
+  $('#camKnob').style.top = (1 - (cfg.el - EL_MIN) / (EL_MAX - EL_MIN)) * 16 + 'px';
+  $('#rot').classList.toggle('show', game.state !== 'menu');
+}
+addEventListener('resize', fit); fit();
+
+const ballQ = new THREE.Quaternion();
+function sync(dt) {
+  for (const r of rods) {
+    r.mesh.position.x = r.s; r.mesh.rotation.x = r.aBody;
+    if (r.team === ME) { const held = r.touch != null; r.handle.material = held ? heldMat : TEAM[ME].handle; r.rodMesh.material = held ? heldRod : rodMat; }
+  }
+  if (P) { const b = P.ball, q = P.ballRot(); ballMesh.position.set(b.x, b.y, b.z); ballMesh.quaternion.set(q.x, q.y, q.z, q.w); }
+  if (game.shake > 0) { game.shake -= dt; const k = game.shake * .012; cam.position.copy(cam.userData.base).add(tmpP.set((Math.random() - .5) * k, (Math.random() - .5) * k, (Math.random() - .5) * k)); }
+  else if (cam.userData.base) cam.position.copy(cam.userData.base);
+}
+
+/* ---------- ses ve titreşim ---------- */
+let actx = null, lastSnd = 0;
+function ensureAudio() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (e) {} }
+function noise(dur, vol, freq, type) {
+  if (!actx) return;
+  const n = Math.floor(actx.sampleRate * dur), buf = actx.createBuffer(1, n, actx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2;
+  const s = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain();
+  s.buffer = buf; f.type = type; f.frequency.value = freq; g.gain.value = vol;
+  s.connect(f).connect(g).connect(actx.destination); s.start();
+}
+function thump(v) {
+  if (!actx) return; const t = actx.currentTime; if (t - lastSnd < .035) return; lastSnd = t;
+  const vol = clamp(v / 3, .05, .6), o = actx.createOscillator(), g = actx.createGain();
+  o.frequency.setValueAtTime(190, t); o.frequency.exponentialRampToValueAtTime(70, t + .08);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + .1);
+  o.connect(g).connect(actx.destination); o.start(t); o.stop(t + .11); noise(.03, vol * .6, 2500, 'bandpass');
+}
+function bump(v) { if (actx) { const t = actx.currentTime; if (t - lastSnd < .03) return; lastSnd = t; noise(.04, clamp(v / 4, .04, .35), 900, 'lowpass'); } }
+function goalSound(mine) {
+  if (!actx) return; noise(1.4, .35, mine ? 1400 : 500, 'bandpass');
+  const t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain();
+  o.type = 'triangle'; o.frequency.setValueAtTime(mine ? 660 : 330, t); o.frequency.setValueAtTime(mine ? 880 : 247, t + .15);
+  g.gain.setValueAtTime(.18, t); g.gain.exponentialRampToValueAtTime(.001, t + .5);
+  o.connect(g).connect(actx.destination); o.start(t); o.stop(t + .52);
+}
+let lastBuzz = 0;
+function buzz(ms) { const n = performance.now(); if (!cfg.vib || n - lastBuzz < 60) return; lastBuzz = n; try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} }
+
+/* ---------- maç kuralları ---------- */
+function goal(team) {
+  game.score[team]++;
+  $('#sMe').textContent = game.score[ME]; $('#sAi').textContent = game.score[AI];
+  game.state = 'goal'; game.timer = 1.8; game.lastGoal = team; game.shake = team === ME ? .5 : .25;
+  toast(team === ME ? 'GOL!' : 'Gol yedin', team === AI); goalSound(team === ME); buzz(team === ME ? 120 : 220);
+}
+// Gerçek masadaki gibi top orta sahada yan duvardaki delikten gelir
+function prepServe(side) {
+  side = side || (Math.random() < .5 ? -1 : 1);
+  game.serve = { x: side * (HW - .03), z: (Math.random() - .5) * .02, side };
+  P.placeBall(game.serve.x, BR + .004, game.serve.z);
+}
+function launchServe() {
+  const s = game.serve;
+  P.placeBall(s.x, BR + .004, s.z, -s.side * (.55 + Math.random() * .35), 0, (Math.random() - .5) * .25);
+  game.still = 0;
+}
+function reserve(msg) { toast(msg); game.state = 'ready'; game.timer = .9; prepServe(); }
+
+/* ---------- rakip ---------- */
+function foldX(x) { const m = HW - BR; for (let i = 0; i < 4; i++) { if (x > m) x = 2 * m - x; else if (x < -m) x = -2 * m - x; } return clamp(x, -m, m); }
+// rakibin şut çizgisi: senin oyuncuların arasında boş bir yol bul
+function aimOffset(r, b, D) {
+  if (Math.random() > D.aim) return 0;
+  const lanes = [];
+  for (let xt = -GOAL_HW + .025; xt <= GOAL_HW - .025 + 1e-9; xt += .0175) {
+    let open = true;
+    for (const m of myRods) {
+      if ((m.z - b.z) * r.dir <= 0) continue;
+      const xl = b.x + (xt - b.x) * (m.z - b.z) / (HL - b.z);
+      for (const f of m.figs) if (Math.abs(f + m.s - xl) < .032) { open = false; break; }
+      if (!open) break;
+    }
+    const deg = Math.atan2(xt - b.x, HL - b.z) * 180 / Math.PI;
+    if (open && Math.abs(deg) < 27) lanes.push(deg);
+  }
+  if (!lanes.length) return (Math.random() - .5) * .03;
+  const deg = lanes[Math.floor(Math.random() * lanes.length)] + (Math.random() - .5) * 400 * D.err;
+  return offsetForAngle(deg);
+}
+function aiUpdate(playing) {
+  const D = DIFF[cfg.diff], b = P.ball, t = game.gt;
+  for (const r of rods) {
+    if (r.team !== AI) continue;
+    r.mode = 'ai'; r.maxV = D.vmax; r.maxW = D.wmax; r.tauMax = D.tau;
+    const a = r.ai || (r.ai = { aim: 0, next: 0, st: 'idle', t: 0, cool: 0 });
+    if (!playing) { r.tt = Math.round(r.th / (Math.PI * 2)) * Math.PI * 2; r.st = 0; a.st = 'idle'; continue; }
+    let xp = b.x;
+    if ((r.z - b.z) * b.vz > 0 && Math.abs(b.vz) > .05) xp = foldX(b.x + b.vx * Math.min(.5, (r.z - b.z) / b.vz));
+    if (t >= a.next) { a.aim = xp + (Math.random() - .5) * D.err; a.next = t + D.react; }
+    let best = 0, bd = 1e9, bx = null;
+    for (const base of r.figs) { const s = clamp(a.aim - base, -r.range, r.range), dd = Math.abs(base + s - a.aim); if (dd < bd) { bd = dd; best = s; } }
+    r.st = best;
+    for (const base of r.figs) { const fx = base + r.s; if (bx === null || Math.abs(b.x - fx) < Math.abs(b.x - bx)) bx = fx; }
+    const dz = (b.z - r.z) * r.dir, rest = Math.round(r.th / (Math.PI * 2)) * Math.PI * 2, bsp = Math.hypot(b.vx, b.vz);
+    if (a.st === 'idle') {
+      r.tt = t < game.lift && dz < -.01 ? rest + 1.5 : rest;
+      if (t > a.cool && dz > 0 && dz < .075 && Math.abs(b.x - bx) < .03 && b.y < .03 && bsp < 2.5) {
+        a.base = rest; a.t = t; a.sgn = 1;
+        // yavaş top: boş köşe seç, ayağı topun yanına göre ayarla (açılı şut)
+        if (bsp < .7 && Math.random() < D.setup) { a.off = aimOffset(r, b, D); a.st = 'setup'; }
+        else { a.off = 0; a.st = 'wind'; }
+      } else if (t > a.cool && r.key !== 'gk' && r.key !== 'df' && dz < 0 && dz > -.07 && Math.abs(b.x - bx) < .025 && b.y < .03 && bsp < .3) {
+        a.base = rest; a.t = t; a.sgn = -1; a.off = 0; a.st = 'wind';     // top arkada kaldı: geri pasla
+      } else if (t > a.cool && dz >= .045 && dz < .1 && Math.abs(b.x - bx) < .03 && b.y < .03 && bsp < .4) {
+        a.base = rest; a.t = t; a.st = 'pull1';      // top ayağın ucunun ötesinde: ayağı üstünden geçirip geri çek
+      }
+    }
+    if (a.st === 'setup') {
+      let fb = r.figs[0], fd = 1e9; for (const base of r.figs) { const d = Math.abs(base + r.s - b.x); if (d < fd) { fd = d; fb = base; } }
+      r.st = clamp(b.x - a.off - fb, -r.range, r.range);
+      if (Math.abs(fb + r.s - (b.x - a.off)) < .004 || t - a.t > .6 || dz < 0 || dz > .08) { a.st = dz > 0 && dz < .08 ? 'wind' : 'idle'; a.t = t; }
+    }
+    if (a.st === 'pull1') { r.tt = a.base + 1.35; if (t - a.t > .15) { a.st = 'pull2'; a.t = t; } }
+    else if (a.st === 'pull2') { r.tt = a.base + .1; if (t - a.t > .3) { a.st = 'idle'; a.cool = t + .05; } }
+    if (a.st === 'wind') { r.tt = a.base - .6 * a.sgn; if (t - a.t > .08) { a.st = 'strike'; a.t = t; if (a.sgn > 0) game.lift = t + .3; } }
+    else if (a.st === 'strike') { r.tt = a.base + 1.9 * a.sgn; if (t - a.t > .2) { a.st = 'rec'; a.t = t; } }
+    else if (a.st === 'rec') { r.tt = a.base; if (t - a.t > .22) { a.st = 'idle'; a.cool = t + .12; } }
+  }
+}
+
+/* ---------- dokunmatik: parmak kolu tutar ---------- */
+const fingers = new Map(), stage = $('#stage'), ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), sp2 = new THREE.Vector3();
+const toScreen = (x, y, z) => { sp2.set(x, y, z).project(cam); return [(sp2.x + 1) / 2 * innerWidth, (1 - sp2.y) / 2 * innerHeight]; };
+// ekrandaki noktadan geçen ışının kol ekseni üzerindeki en yakın noktası (kolun parmak altındaki x'i)
+function rodXAt(r, px, py) {
+  ndc.set(px / innerWidth * 2 - 1, -(py / innerHeight) * 2 + 1); ray.setFromCamera(ndc, cam);
+  const o = ray.ray.origin, d = ray.ray.direction, w0x = -o.x, w0y = PY + ROD_Y - o.y, w0z = r.z - o.z;
+  const b = d.x, e = d.x * w0x + d.y * w0y + d.z * w0z, den = 1 - b * b;
+  return den < 1e-4 ? 0 : (b * e - w0x) / den;
+}
+function pickRod(px, py) {
+  let best = null, bd = Infinity;
+  for (const r of myRods) {
+    if (r.touch != null) continue;
+    const [ax, ay] = toScreen(-HW + r.s, PY + ROD_Y, r.z), [bx, by] = toScreen(HX + .06 + r.s, PY + ROD_Y, r.z);
+    const vx = bx - ax, vy = by - ay, t = clamp(((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy), 0, 1);
+    const d = Math.hypot(px - (ax + vx * t), py - (ay + vy * t));
+    if (d < bd) { bd = d; best = r; }
+  }
+  return bd < innerWidth * .22 ? best : null;
+}
+const PXR = () => Math.min(innerWidth, innerHeight * 2.2) * .09 / cfg.tgain;   // 1 radyan için parmak yolu (~90° ≈ ekranın %14'ü)
+const fingerEls = [$('#f0'), $('#f1')];
+function showFinger(f, x, y) { const el = fingerEls[f.slot]; if (!el) return; el.style.display = 'block'; el.style.left = x + 'px'; el.style.top = y + 'px'; }
+stage.addEventListener('pointerdown', e => {
+  ensureAudio();
+  if (!P || !['play', 'ready', 'goal'].includes(game.state)) return;
+  const r = pickRod(e.clientX, e.clientY); if (!r) return;
+  try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+  // tutulan noktada çubuğun ekrandaki ölçeği: 1 cm kaç piksel? (çok yatık açıda en az 300 px/m)
+  const xg = clamp(rodXAt(r, e.clientX, e.clientY), -HW, HW + .05);
+  const ya = toScreen(xg - .05, PY + ROD_Y, r.z)[1], yb = toScreen(xg + .05, PY + ROD_Y, r.z)[1];
+  const ppm = Math.max(300, Math.abs(yb - ya) / .1);
+  const used = new Set([...fingers.values()].map(f => f.slot));
+  const f = { r, s0: r.s, th0: r.th, px0: e.clientX, py0: e.clientY, ppm, slot: used.has(0) ? 1 : 0 };
+  fingers.set(e.pointerId, f); showFinger(f, e.clientX, e.clientY);
+  r.touch = e.pointerId; r.mode = 'hand'; r.st = r.stPrev = r.s; r.tt = r.ttPrev = r.th;
+  if (!game.grabbed) { game.grabbed = true; hint('Yukarı-aşağı: kaydır · Sağa-sola: döndür · Hızlı kaydır: şut'); setTimeout(() => hint(''), 4500); }
+  e.preventDefault();
+});
+stage.addEventListener('pointermove', e => {
+  const f = fingers.get(e.pointerId); if (!f) return;
+  const r = f.r;
+  r.st = clamp(f.s0 + (e.clientY - f.py0) * cfg.sgain / f.ppm, -r.range, r.range);
+  r.tt = f.th0 + (e.clientX - f.px0) / PXR();
+  showFinger(f, e.clientX, e.clientY);
+});
+function release(e) {
+  const f = fingers.get(e.pointerId); if (!f) return;
+  f.r.touch = null; f.r.mode = 'free'; fingers.delete(e.pointerId);
+  const el = fingerEls[f.slot]; if (el) el.style.display = 'none';
+}
+function releaseAll() { for (const id of [...fingers.keys()]) release({ pointerId: id }); }
+stage.addEventListener('pointerup', release); stage.addEventListener('pointercancel', release);
+stage.addEventListener('contextmenu', e => e.preventDefault());
+
+/* ---------- kamera açısı şeridi ---------- */
+const pill = $('#camPill');
+let camDrag = null;
+pill.addEventListener('pointerdown', e => { camDrag = { id: e.pointerId, y0: e.clientY, el0: cfg.el }; try { pill.setPointerCapture(e.pointerId); } catch (_) {} pill.classList.add('drag'); e.preventDefault(); });
+pill.addEventListener('pointermove', e => {
+  if (!camDrag || camDrag.id !== e.pointerId) return;
+  cfg.el = clamp(camDrag.el0 + (camDrag.y0 - e.clientY) / (innerHeight * .55) * (EL_MAX - EL_MIN), EL_MIN, EL_MAX); fit();
+});
+for (const t of ['pointerup', 'pointercancel']) pill.addEventListener(t, () => { if (camDrag) { camDrag = null; pill.classList.remove('drag'); store.set('el', cfg.el); } });
+
+/* ---------- akış ---------- */
+let toastTimer = 0;
+function toast(t, ai) { const el = $('#toastT'); el.textContent = t; el.classList.toggle('ai', !!ai); el.parentNode.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.parentNode.classList.remove('on'), 1300); }
+function hint(t) { $('#hint').textContent = t; }
+function showOv(id) { for (const o of document.querySelectorAll('.ov')) o.classList.toggle('on', o.id === id); }
+function hideOv() { for (const o of document.querySelectorAll('.ov')) o.classList.remove('on'); }
+function startMatch() {
+  game.score = [0, 0]; $('#sMe').textContent = '0'; $('#sAi').textContent = '0';
+  game.state = 'ready'; game.timer = 1; game.lastGoal = null; game.still = 0;
+  releaseAll(); P.resetRods();
+  for (const r of myRods) Object.assign(r, { mode: 'free', upright: cfg.upright, maxV: 3.5, maxW: 60, tauMax: 2 });
+  prepServe(); toast('Başla!');
+  if (!game.grabbed) hint('Bir kola dokun ve tut');
+}
+function pause() { if (!['play', 'ready', 'goal'].includes(game.state)) return; game.prev = game.state; game.state = 'paused'; releaseAll(); showOv('ovPause'); }
+function resume() { hideOv(); game.state = ['play', 'ready', 'goal'].includes(game.prev) ? game.prev : 'play'; }
+function toMenu() { game.state = 'menu'; releaseAll(); hint(''); showOv('ovStart'); fit(); }
+const docEl = document.documentElement;
+const canFS = !!(docEl.requestFullscreen || docEl.webkitRequestFullscreen);
+const isFS = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+async function goFull() {
+  if (!isFS()) { try { if (docEl.requestFullscreen) await docEl.requestFullscreen({ navigationUI: 'hide' }); else docEl.webkitRequestFullscreen(); } catch (e) {} }
+  try { if (isFS() && screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape'); } catch (e) {}
+  return isFS();
+}
+async function toggleFull() {
+  ensureAudio();
+  if (isFS()) { try { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) {} return; }
+  await goFull();
+  setTimeout(() => { if (!isFS()) { hint('Tam ekran bu görünümde açılamıyor. Oyunu Chrome\'da açınca çalışır.'); setTimeout(() => hint(''), 4500); } }, 350);
+}
+function paintFull() {
+  const on = isFS(); $('#btnFull').setAttribute('aria-label', on ? 'Tam ekrandan çık' : 'Tam ekran');
+  $('#icoFullOn').style.display = on ? 'none' : ''; $('#icoFullOff').style.display = on ? '' : 'none';
+}
+if (!canFS) $('#btnFull').hidden = true;
+$('#btnFull').onclick = toggleFull;
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { paintFull(); setTimeout(fit, 120); });
+paintFull();
+$('#btnPlay').onclick = () => { if (!P) return; ensureAudio(); goFull(); hideOv(); startMatch(); fit(); };
+$('#btnPause').onclick = () => game.state === 'paused' ? resume() : pause();
+$('#btnResume').onclick = resume;
+$('#btnRestart').onclick = () => { hideOv(); startMatch(); };
+$('#btnMenu').onclick = toMenu; $('#btnMenu2').onclick = toMenu;
+$('#btnAgain').onclick = () => { hideOv(); startMatch(); };
+for (const seg of document.querySelectorAll('[data-seg]')) {
+  const key = seg.dataset.seg;
+  [...seg.children].forEach(b => b.onclick = () => { cfg[key] = +b.dataset.v; store.set(key, cfg[key]); paintSegs(); });
+}
+function paintSegs() { for (const seg of document.querySelectorAll('[data-seg]')) [...seg.children].forEach(b => b.setAttribute('aria-pressed', String(cfg[seg.dataset.seg]) === b.dataset.v)); }
+paintSegs();
+for (const k of ['tgain', 'sgain']) { const el = $('#' + k); el.value = cfg[k]; el.oninput = () => { cfg[k] = +el.value; store.set(k, cfg[k]); }; }
+for (const k of ['upright', 'vib']) { const el = $('#' + k); el.checked = cfg[k]; el.onchange = () => { cfg[k] = el.checked; store.set(k, cfg[k]); for (const r of myRods) r.upright = cfg.upright; }; }
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+
+function update(dt) {
+  game.gt += dt;
+  if (!P) return;
+  const st = game.state;
+  if (st === 'paused' || st === 'over') return;
+  if (st === 'menu') {
+    for (const r of rods) { r.mode = 'ai'; r.maxV = 1; r.maxW = 20; r.tt = 0; r.st = Math.sin(game.gt * .6 + r.z * 9) * r.range * .6; }
+    P.step(dt);
+    if (Math.abs(P.ball.z) > HL || P.ball.y < 0) P.placeBall(0, BR, 0);
+    return;
+  }
+  aiUpdate(st === 'play');
+  if (st === 'ready') P.placeBall(game.serve.x, BR + .004, game.serve.z);
+  const b = P.step(dt);
+  if (b.hitV > .25) {
+    if (b.hitRod) thump(b.hitV); else bump(b.hitV);
+    if (b.hitRod && b.hitRod.team === ME && b.hitV > 1) buzz(b.hitV > 3 ? 22 : 12);
+  }
+  if (st === 'play') {
+    if (Math.abs(b.z) > HL + .02 && Math.abs(b.x) < GOAL_HW + .005 && b.y < T.GOAL_H) { goal(b.z > 0 ? AI : ME); return; }
+    if (b.y < -.05 || Math.abs(b.x) > HW + .06 || Math.abs(b.z) > HL + WT + .15) { reserve('Top dışarıda'); return; }
+    game.still = b.sp < .04 && b.y < BR + .01 ? game.still + dt : 0;
+    // top durdu: kimse tutmuyorsa 5 sn, ayakla tutuluyorsa 10 sn (gerçek kuraldaki gibi)
+    if (game.still > 5 && (game.still > 10 || !P.touchingRod())) reserve('Yeni top');
+  } else {
+    game.timer -= dt;
+    if (game.timer <= 0) {
+      if (st === 'goal' && Math.max(...game.score) >= 5) {
+        game.state = 'over'; const won = game.score[ME] > game.score[AI];
+        releaseAll();
+        $('#overH').textContent = won ? 'Kazandın!' : 'Rakip kazandı';
+        $('#overP').textContent = `Skor ${game.score[ME]} - ${game.score[AI]}. ` + (won ? 'Bir üst zorluğu dene.' : 'Topu ayağınla durdurup nişan alarak vurmayı dene.');
+        showOv('ovOver');
+      } else if (st === 'goal') { game.state = 'ready'; game.timer = .8; prepServe(game.lastGoal === ME ? 1 : -1); }
+      else { game.state = 'play'; launchServe(); }
+    }
+  }
+}
+let last = performance.now(), loopOn = true;
+renderer.setAnimationLoop(() => {
+  if (!loopOn) return;
+  const now = performance.now(), dt = Math.min(1 / 30, (now - last) / 1000); last = now;
+  update(dt); sync(dt); renderer.render(scene, cam);
+});
+
+RAPIER.init().then(() => {
+  P = createPhysics(RAPIER); rods = P.rods; myRods = rods.filter(r => r.team === ME);
+  for (const r of rods) buildRodVisual(r);
+  const bp = $('#btnPlay'); bp.disabled = false; bp.textContent = 'Oyna';
+  if (location.hash === '#test') window.__lm = { P, rods, myRods, game, cfg, cam, update, sync, fit, startMatch, pickRod, rodXAt, PY, ROD_Y, HX, HW, T, THREE,
+    stop: () => { loopOn = false; renderer.setAnimationLoop(null); }, render: () => { sync(0); renderer.render(scene, cam); } };
+}).catch(err => { const bp = $('#btnPlay'); bp.textContent = 'Fizik yüklenemedi'; console.error(err); });
+}
+
+</script>
+</body>
+</html>
