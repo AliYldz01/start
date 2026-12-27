@@ -5,7 +5,8 @@
   const enc = new TextEncoder(), dec = new TextDecoder()
   const ozet = async s => new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(s)))
   class Hat {
-    constructor(gizli, pcMi, olay) { this.g = gizli; this.pc = pcMi; this.olay = olay; this.p2p = null; this.mq = []; this.son = 0; this.yol = ''; this.kapali = false }
+    constructor(gizli, pcMi, olay, tekli) { this.tekli = tekli; // oda: ilk bağlanan kalır
+      this.g = gizli; this.pc = pcMi; this.olay = olay; this.p2p = null; this.mq = []; this.son = 0; this.yol = ''; this.kapali = false }
     async ac() {
       this.id = 'bokskol-' + Array.from((await ozet(this.g + '|id')).slice(0, 12), x => x.toString(16).padStart(2, '0')).join('')
       this.key = await crypto.subtle.importKey('raw', await ozet(this.g + '|anahtar'), 'AES-GCM', false, ['encrypt', 'decrypt'])
@@ -32,7 +33,7 @@
       this.denendi = Date.now(); this.takip(this.peer.connect(this.id, { reliable: false, serialization: 'raw' }))
     }
     takip(c) {
-      c.on('open', () => { if (this.p2p && this.p2p !== c) { try { this.p2p.close() } catch (e) {} } this.p2p = c; this.bak() })
+      c.on('open', () => { if (this.tekli && this.pc && this.p2p && this.p2p !== c && this.p2p.open && Date.now() - this.son < 5000) { c.close(); return } if (this.p2p && this.p2p !== c) { try { this.p2p.close() } catch (e) {} } this.p2p = c; this.bak() })
       c.on('data', d => this.geldi(d, 'doğrudan'))
       const bit = () => { if (this.p2p === c) { this.p2p = null; this.bak() } }
       c.on('close', bit); c.on('error', bit)
@@ -75,6 +76,7 @@
       if (m) m.publish(this.ver, kok.Buffer ? kok.Buffer.from(u) : u, { qos: 0 })
     }
     kare(t, p, g) { const b = new Uint8Array(1 + 12 + 264), v = new DataView(b.buffer, 1); b[0] = 1; v.setFloat64(0, t); v.setFloat32(8, g); for (let i = 0; i < 66; i++) v.setFloat32(12 + i * 4, p[i]); return this.yolla(b) }
+    akis(o) { const dc = this.aciksa && this.p2p.dataChannel; if (dc && dc.bufferedAmount > 6000) return; return this.json(o) } // canlı veri: hat tıkalıysa eski kare atılır
     json(o) { const j = enc.encode(JSON.stringify(o)), b = new Uint8Array(1 + j.length); b[0] = 2; b.set(j, 1); return this.yolla(b) }
   }
   kok.Hat = Hat
