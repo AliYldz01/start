@@ -15,7 +15,7 @@
 [hidden]{display:none!important}
 </style></head><body>
 <div id="sahne"><div id="kam"><video id="v" playsinline muted></video><canvas id="c"></canvas><div id="bilgi">Hazırlanıyor</div><div id="yazi"><b id="y1">Hazırlanıyor</b><span id="y2"></span></div></div>
-<div id="alt"><div class="durum"><i class="nokta bek" id="nk"></i><span id="dr">Bilgisayara bağlanıyor</span></div><div id="ev" hidden style="background:#FFF1E2;border-radius:10px;padding:10px 12px"></div><div id="nt" style="color:#4E5C74">Telefonu tam karşına, göğüs ile bel arasına, dik koy. 1,5 ile 2,5 metre uzakta dur; başın ve kalçan görünsün.</div>
+<div id="alt"><div class="durum"><i class="nokta bek" id="nk"></i><span id="dr">Bilgisayara bağlanıyor</span></div><div id="hu" hidden style="position:fixed;top:0;left:0;right:0;z-index:50;padding:14px 16px;color:#fff;text-align:center;font-weight:800;line-height:1.25"><div id="hub" style="font-size:25px"></div></div><div id="ev" hidden style="background:#FFF1E2;border-radius:10px;padding:10px 12px"></div><div id="nt" style="color:#4E5C74">Telefonu tam karşına, göğüs ile bel arasına, dik koy. 1,5 ile 2,5 metre uzakta dur; başın ve kalçan görünsün.</div>
 <div class="sat"><button id="bg" class="ana" hidden></button><button id="bk">Arka kameraya geç</button><button id="bm">Hafif model</button></div></div></div>
 <div id="kapak"><div class="marka"><img src="../kroshe.png" alt=""><span>KROSHE</span></div><h1 id="kb">Vücudunla dövüş</h1><p id="kp">Görüntün telefondan çıkmaz. Bilgisayara yalnız eklem noktaların şifreli olarak gider.</p><button class="ana" id="bs">Kamerayı aç</button></div>
 <script src="../lib/peerjs.min.js"></script><script src="../lib/mqtt.min.js"></script><script src="../hat.js?v=304"></script>
@@ -64,7 +64,7 @@ function isle(bu, t) {
   ax.drawImage(v, 0, 0)
   let r; try { r = lm.detectForVideo(ara, t) } catch (e) { if (gpu) { lm = null; gpu = false; yaz('Yeniden hazırlanıyor'); FilesetResolver.forVisionTasks(new URL('../lib', location.href).href).then(fs => PoseLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: '../lib/pose_landmarker_lite.task', delegate: 'CPU' }, runningMode: 'VIDEO', numPoses: 1 })).then(x => lm = x) } return }
   const g = performance.now() - t; n++; gp += g
-  if (t - sn > 1000) { $('bilgi').textContent = `${Math.round(n * 1000 / (t - sn))} ${EN['Kamerayı aç'] ? 'fps' : 'kare/sn'}, ${Math.round(gp / n)} ms${gpu ? '' : ', CPU'}${gb ? (EN['Kamerayı aç'] ? ', link ' : ', hat ') + Math.round(gb / 2) + ' ms' : ''}`; n = 0; gp = 0; sn = t }
+  if (t - sn > 1000) { hat && sn && hat.json({ fk: Math.round(n * 1000 / (t - sn)) }); $('bilgi').textContent = `${Math.round(n * 1000 / (t - sn))} ${EN['Kamerayı aç'] ? 'fps' : 'kare/sn'}, ${Math.round(gp / n)} ms${gpu ? '' : ', CPU'}${gb ? (EN['Kamerayı aç'] ? ', link ' : ', hat ') + Math.round(gb / 2) + ' ms' : ''}`; n = 0; gp = 0; sn = t }
   let p = null; const a = r.landmarks[0], w = r.worldLandmarks[0], as = v.videoWidth / v.videoHeight
   if (a) { p = new Float32Array(66); MP.forEach((k, i) => { const o = i * 6; p[o] = a[k].x * as; p[o + 1] = a[k].y; p[o + 2] = a[k].visibility ?? 1; p[o + 3] = w[k].x; p[o + 4] = w[k].y; p[o + 5] = w[k].z }); hat && hat.kare(t, p, g) }
   ciz(p && duzelt(t, p), as)
@@ -91,13 +91,23 @@ function ciz(p, as) {
 // Hat yavaş yoldaysa ne yapılacağını yazar
 let yerelVar = null, yolSu = ''
 function ipucuYaz() { const e = $('ev'); const y = yolSu === 'aktarıcı' || (yerelVar === false && yolSu !== 'yerel' && yolSu !== 'doğrudan'); e.hidden = !y; if (y) e.textContent = EN['Kamerayı aç'] ? 'For the fastest link: put the phone and the computer on the same Wi-Fi and allow "local network" if Chrome asks. Or plug in a USB cable and turn on USB tethering.' : 'En hızlı bağlantı için telefon ve bilgisayar aynı Wi-Fi\'de olsun; Chrome yerel ağ izni sorarsa İzin ver\'e bas. Ya da USB kabloyu tak, telefonda "USB ile internet paylaşımı"nı aç.' }
+// Bağlantı uyarısı. Bilgisayar ölçüp yollar (hu); hat tamamen kesilirse telefon kendisi yazar
+let hu = { d: 0 }, huAn = 0, bagliydi = false
+const HU = { net: ['Bağlantın yavaş', 'Your connection is slow'], tel: ['Telefonun yavaş', 'Your phone is slow'], pc: ['Bilgisayarın yavaş', 'Your computer is slow'], kop: ['Bağlantı koptu', 'Connection lost'], yok: ['İnternet yok', 'No internet'] }; HU.wifi = HU.net
+function huYaz() {
+  if (yolSu) bagliydi = true; const ms = Math.round(gb / 2), taze = Date.now() - huAn < 6000, en = !!EN['Kamerayı aç']
+  const u = !yolSu ? (!navigator.onLine ? { d: 2, k: 'yok' } : bagliydi ? { d: 2, k: 'kop' } : { d: 0 }) : taze ? hu : ms >= 220 ? { d: 2, k: yolSu === 'yerel' ? 'wifi' : 'net', ms } : ms >= 110 ? { d: 1, k: yolSu === 'yerel' ? 'wifi' : 'net', ms } : { d: 0 }
+  const e = $('hu'), y = HU[u.k]; e.hidden = !u.d || !y; if (e.hidden) return
+  e.style.background = u.d > 1 ? '#C62A1B' : '#A86400'; $('hub').textContent = y[en ? 1 : 0] + (u.ms ? '  ' + u.ms + ' ms' : '')
+}
+setInterval(huYaz, 1000)
 const uyanik = async () => { try { kilit = await navigator.wakeLock.request('screen') } catch (e) {} }
 $('bs').onclick = async () => {
   $('kapak').hidden = true; try { await document.documentElement.requestFullscreen() } catch (e) {} uyanik()
   hat = new Hat(gizli, false, {
     durum: y => { $('nk').className = 'nokta ' + (y ? 'ok' : 'bek'); $('dr').textContent = y ? (EN['Kamerayı aç'] ? `Connected to the computer (${y === 'yerel' ? 'same network, fastest' : y === 'doğrudan' ? 'direct' : 'over the internet'})` : `Bilgisayara bağlı (${y === 'yerel' ? 'aynı ağ, en hızlı' : y === 'aktarıcı' ? 'internet üzerinden' : y})`) : C('Bilgisayar bekleniyor. Uygulama açık mı?'); yolSu = y; ipucuYaz(); if (!y) { yaziPC = null; gorusYaz('') } },
     gecikme: g => gb = gb ? gb * .8 + g * .2 : g,
-    mesaj: m => { if (m.km !== undefined) gorusYaz(m.km); if (m.y !== undefined) { yaziPC = m.y ? m : null; if (m.y) yaz(m.y, m.s, m.r) } }
+    mesaj: m => { if (m.hu && typeof m.hu.d === 'number') { hu = m.hu; huAn = Date.now() } if (m.km !== undefined) gorusYaz(m.km); if (m.y !== undefined) { yaziPC = m.y ? m : null; if (m.y) yaz(m.y, m.s, m.r) } }
     , yerel: a => { yerelVar = a; ipucuYaz() }
   }); if (evAd) hat.yerelKoy(evAd.split(','), +evKapi); hat.ac()
   yaz('Algılama hazırlanıyor', 'İlk açılış yarım dakika sürebilir')
